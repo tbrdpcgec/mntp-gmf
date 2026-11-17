@@ -62,7 +62,7 @@ export default function MainLayout() {
 
     idleTimeoutRef.current = setTimeout(() => {
       handleLogout();
-    }, 30 * 60 * 1000); // 30 menit
+    },2 * 60 * 60 * 1000); // 2 jam 
   };
 
   /* =============================
