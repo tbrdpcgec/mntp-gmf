@@ -2,31 +2,44 @@ import { useState, useEffect, useRef } from 'react';
 import { FiSearch, FiX } from 'react-icons/fi';
 import { supabase } from '../supabaseClient'; // sesuaikan path client Anda
 
-export default function OrderPicker({ value, onChange }) {
+export type OrderOption = {
+  order: number;
+  ac_reg: string | null;
+  description: string | null;
+};
+
+type Props = {
+  value: OrderOption | null;
+  onChange: (v: OrderOption | null) => void;
+};
+
+export default function OrderPicker({ value, onChange }: Props) {
   const [query, setQuery] = useState('');
-  const [options, setOptions] = useState([]);
+  const [options, setOptions] = useState<OrderOption[]>([]);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const boxRef = useRef(null);
+  const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (value || query.length < 3) { setOptions([]); return; }
     setLoading(true);
     const t = setTimeout(async () => {
       const { data, error } = await supabase.rpc('search_order', { q: query });
-      setOptions(error ? [] : data ?? []);
+      setOptions(error ? [] : ((data as OrderOption[]) ?? []));
       setLoading(false);
     }, 300);
     return () => clearTimeout(t);
   }, [query, value]);
 
   useEffect(() => {
-    const h = (e) => boxRef.current && !boxRef.current.contains(e.target) && setOpen(false);
+    const h = (e: MouseEvent) => {
+      if (boxRef.current && !boxRef.current.contains(e.target as Node)) setOpen(false);
+    };
     document.addEventListener('mousedown', h);
     return () => document.removeEventListener('mousedown', h);
   }, []);
 
-  const pick = (o) => { onChange(o); setQuery(''); setOpen(false); };
+  const pick = (o: OrderOption) => { onChange(o); setQuery(''); setOpen(false); };
   const clear = () => { onChange(null); setQuery(''); };
 
   return (
