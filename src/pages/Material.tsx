@@ -2,53 +2,28 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { ChangeEvent, ClipboardEvent, KeyboardEvent } from 'react';
 import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
-import { FiPlus, FiUpload, FiTrash2, FiSave } from 'react-icons/fi';
+import { FiPlus, FiUpload, FiTrash2, FiSave, FiX, FiRefreshCw } from 'react-icons/fi';
 import { supabase } from '../supabaseClient'; // sesuaikan path client Anda
 
 /* ===================== TIPE & KONFIGURASI ===================== */
 
 type Material = {
-  no: number;
-  order: number;
-  ac_reg: string | null;
-  description: string | null;
-  pir: string | null;
-  pn_mat: string;
-  desc_mat: string | null;
-  qty_req: number;
-  uom: string | null;
-  alt: string | null;
-  status_mat: string | null;
-  price: number;
-  total_price: number;
-  gadc_qty: string;
-  g34_qty: string;
-  note_mat: string | null;
-  vendor: string | null;
+  no: number; order: number; ac_reg: string | null; description: string | null;
+  pir: string | null; pn_mat: string; desc_mat: string | null; qty_req: number; uom: string | null;
+  alt: string | null; status_mat: string | null; price: number; total_price: number;
+  gadc_qty: string; g34_qty: string; note_mat: string | null; vendor: string | null;
   lead_time: number | null;
-  req_po: string;
-  po_no: string;
-  cia: string;
-  shipment: string;
-  sto_no: string;
-  migo: string;
-  status_delivery: string;
-  to_no: string;
-  batch: string;
-  used: string;
-  note_prod: string;
+  req_po: string; po_no: string; cia: string; shipment: string; sto_no: string; migo: string;
+  status_delivery: string; to_no: string; batch: string; used: string; note_prod: string;
 };
 
+type OrderOption = { order: number; ac_reg: string | null; description: string | null };
 type Patch = Record<string, string | number | null>;
 
 type Col = {
-  key: keyof Material;
-  label: string;
+  key: keyof Material; label: string;
   kind: 'ro' | 'usd' | 'text' | 'num' | 'select';
-  w: string;
-  options?: string[];
-  fallback?: string;
-  nullable?: boolean;
+  w: string; options?: string[]; fallback?: string; nullable?: boolean;
 };
 
 const STATUS_MAT = ['avail gadc', 'avail g34', 'need po', 'need sto', 'onhand g34', 'onhand production'];
@@ -56,43 +31,53 @@ const STATUS_DELIVERY = ['NOT YET', 'ONHAND G34'];
 const USED = ['NOT YET', 'DONE'];
 
 const COLS_A: Col[] = [
-  { key: 'no', label: 'NO', kind: 'ro', w: 'w-14' },
-  { key: 'order', label: 'order', kind: 'ro', w: 'w-28' },
-  { key: 'ac_reg', label: 'ac_reg', kind: 'ro', w: 'w-24' },
-  { key: 'description', label: 'description', kind: 'ro', w: 'w-56' },
-  { key: 'pir', label: 'pir', kind: 'text', w: 'w-28' },
-  { key: 'pn_mat', label: 'pn_mat', kind: 'text', w: 'w-36' },
-  { key: 'desc_mat', label: 'desc_mat', kind: 'text', w: 'w-48' },
-  { key: 'qty_req', label: 'qty_req', kind: 'num', w: 'w-20' },
-  { key: 'uom', label: 'uom', kind: 'text', w: 'w-16' },
-  { key: 'alt', label: 'alt', kind: 'text', w: 'w-28' },
-  { key: 'status_mat', label: 'status_mat', kind: 'select', w: 'w-40', options: STATUS_MAT },
-  { key: 'price', label: 'price (USD)', kind: 'num', w: 'w-24' },
-  { key: 'total_price', label: 'total_price', kind: 'usd', w: 'w-28' },
-  { key: 'gadc_qty', label: 'gadc_qty', kind: 'text', w: 'w-24', fallback: 'Nill' },
-  { key: 'g34_qty', label: 'g34_qty', kind: 'text', w: 'w-24', fallback: 'Nill' },
-  { key: 'note_mat', label: 'note_mat', kind: 'text', w: 'w-40' },
-  { key: 'vendor', label: 'vendor', kind: 'text', w: 'w-32' },
-  { key: 'lead_time', label: 'lead_time (week)', kind: 'num', w: 'w-24', nullable: true },
+  { key: 'no', label: 'No', kind: 'ro', w: 'w-12' },
+  { key: 'ac_reg', label: 'A/C Reg', kind: 'ro', w: 'w-24' },
+  { key: 'order', label: 'Order', kind: 'ro', w: 'w-24' },
+  { key: 'description', label: 'Description', kind: 'ro', w: 'w-64' },
+  { key: 'pir', label: 'PIR', kind: 'text', w: 'w-28' },
+  { key: 'pn_mat', label: 'P/N', kind: 'text', w: 'w-36' },
+  { key: 'desc_mat', label: 'Desc. Material', kind: 'text', w: 'w-48' },
+  { key: 'qty_req', label: 'Qty Req', kind: 'num', w: 'w-20' },
+  { key: 'uom', label: 'UoM', kind: 'text', w: 'w-16' },
+  { key: 'alt', label: 'Alt', kind: 'text', w: 'w-28' },
+  { key: 'status_mat', label: 'Status Mat', kind: 'select', w: 'w-40', options: STATUS_MAT },
+  { key: 'price', label: 'Price (USD)', kind: 'num', w: 'w-24' },
+  { key: 'total_price', label: 'Total Price', kind: 'usd', w: 'w-28' },
+  { key: 'gadc_qty', label: 'GADC Qty', kind: 'text', w: 'w-24', fallback: 'Nill' },
+  { key: 'g34_qty', label: 'G34 Qty', kind: 'text', w: 'w-24', fallback: 'Nill' },
+  { key: 'note_mat', label: 'Note Mat', kind: 'text', w: 'w-40' },
+  { key: 'vendor', label: 'Vendor', kind: 'text', w: 'w-32' },
+  { key: 'lead_time', label: 'Lead Time (wk)', kind: 'num', w: 'w-24', nullable: true },
 ];
 
-const COLS_P: Col[] = ['req_po', 'po_no', 'cia', 'shipment', 'sto_no', 'migo'].map((k) => ({
-  key: k as keyof Material, label: k, kind: 'text' as const, w: 'w-24', fallback: 'N/A',
+const PROCESS: [keyof Material, string][] = [
+  ['req_po', 'Req PO'], ['po_no', 'PO No'], ['cia', 'CIA'],
+  ['shipment', 'Shipment'], ['sto_no', 'STO No'], ['migo', 'MIGO'],
+];
+const COLS_P: Col[] = PROCESS.map(([key, label]) => ({
+  key, label, kind: 'text' as const, w: 'w-24', fallback: 'N/A',
 }));
 
 const COLS_B: Col[] = [
-  { key: 'status_delivery', label: 'status_delivery', kind: 'select', w: 'w-36', options: STATUS_DELIVERY },
-  { key: 'to_no', label: 'to_no', kind: 'text', w: 'w-24', fallback: 'N/A' },
-  { key: 'batch', label: 'batch', kind: 'text', w: 'w-24', fallback: 'N/A' },
-  { key: 'used', label: 'used', kind: 'select', w: 'w-28', options: USED },
-  { key: 'note_prod', label: 'note_prod', kind: 'text', w: 'w-40', fallback: 'N/A' },
+  { key: 'status_delivery', label: 'Status Delivery', kind: 'select', w: 'w-36', options: STATUS_DELIVERY },
+  { key: 'to_no', label: 'TO No', kind: 'text', w: 'w-24', fallback: 'N/A' },
+  { key: 'batch', label: 'Batch', kind: 'text', w: 'w-24', fallback: 'N/A' },
+  { key: 'used', label: 'Used', kind: 'select', w: 'w-28', options: USED },
+  { key: 'note_prod', label: 'Note Prod', kind: 'text', w: 'w-40', fallback: 'N/A' },
 ];
 
 const ALL_COLS = [...COLS_A, ...COLS_P, ...COLS_B];
 const PAGE_SIZE = 25;
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
 const cellCls =
-  'rounded border border-transparent bg-transparent px-2 py-1 text-sm hover:border-gray-300 focus:border-blue-500 focus:bg-white focus:outline-none';
+  'rounded border border-transparent bg-transparent px-2 py-1 text-sm text-gray-100 [color-scheme:dark] hover:border-zinc-600 focus:border-teal-400 focus:bg-zinc-800 focus:outline-none';
+const inputCls =
+  'rounded-lg border border-zinc-600 bg-zinc-800 px-3 py-2 text-sm text-gray-100 placeholder-gray-500 focus:border-teal-400 focus:outline-none';
+const gridInput =
+  'rounded border border-zinc-600 bg-zinc-800 px-2 py-1 text-sm text-gray-100 placeholder-gray-500 [color-scheme:dark] focus:border-teal-400 focus:outline-none';
+const thCls = 'whitespace-nowrap bg-teal-700 px-2 py-2 text-xs font-semibold uppercase tracking-wide text-white';
 
 /* ===================== SEL EDIT INLINE (TABEL DATA) ===================== */
 
@@ -111,32 +96,128 @@ function TextCell({ value, type = 'text', w, onSave }: {
   );
 }
 
-/* ===================== GRID INPUT SEBARIS (EXCEL-LIKE) ===================== */
+/* ===================== SEL ORDER DENGAN SARAN (GRID INPUT) ===================== */
+
+function OrderCell({ value, status, cell, onType, onPick, onEnterDone, onKeyDown, onPaste, onBlurCheck }: {
+  value: string;
+  status: 'ok' | 'bad' | 'none';
+  cell: string;
+  onType: (v: string) => void;
+  onPick: (o: OrderOption) => void;
+  onEnterDone: () => void;
+  onKeyDown: (e: KeyboardEvent<HTMLInputElement>) => void;
+  onPaste: (e: ClipboardEvent<HTMLInputElement>) => void;
+  onBlurCheck: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  const [opts, setOpts] = useState<OrderOption[]>([]);
+  const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [pos, setPos] = useState({ left: 0, top: 0, width: 0 });
+
+  useEffect(() => {
+    if (status === 'ok' || value.length < 3) { setOpts([]); setLoading(false); return; }
+    setLoading(true);
+    const t = setTimeout(async () => {
+      const { data } = await supabase.rpc('search_order', { q: value });
+      setOpts((data as OrderOption[]) ?? []);
+      setLoading(false);
+    }, 250);
+    return () => clearTimeout(t);
+  }, [value, status]);
+
+  function showList() {
+    const r = ref.current?.getBoundingClientRect();
+    if (r) setPos({ left: r.left, top: r.bottom + 2, width: Math.max(r.width, 360) });
+    setOpen(true);
+  }
+
+  function pick(o: OrderOption) { onPick(o); setOpen(false); onEnterDone(); }
+
+  const border =
+    status === 'ok' ? 'border-green-500' : status === 'bad' ? 'border-red-500 bg-red-950' : '';
+
+  return (
+    <>
+      <input
+        ref={ref}
+        data-cell={cell}
+        className={`${gridInput} w-28 ${border}`}
+        placeholder="ketik order..."
+        value={value}
+        onChange={(e) => { onType(e.target.value.replace(/\D/g, '')); showList(); }}
+        onFocus={showList}
+        onBlur={() => { setTimeout(() => setOpen(false), 120); onBlurCheck(); }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' && open && status !== 'ok' && opts.length) {
+            e.preventDefault(); pick(opts[0]); return;
+          }
+          onKeyDown(e);
+        }}
+        onPaste={onPaste}
+      />
+      {open && status !== 'ok' && value.length >= 3 && (
+        <ul
+          style={{ position: 'fixed', left: pos.left, top: pos.top, width: pos.width }}
+          className="z-[100] max-h-60 overflow-auto rounded-lg border border-zinc-600 bg-zinc-800 shadow-xl"
+        >
+          {loading && <li className="px-3 py-2 text-sm text-gray-400">Mencari...</li>}
+          {!loading && !opts.length && (
+            <li className="px-3 py-2 text-sm text-gray-400">Order tidak ditemukan di mntp_tcr</li>
+          )}
+          {opts.map((o) => (
+            <li key={o.order}
+                onMouseDown={(e) => { e.preventDefault(); pick(o); }}
+                className="cursor-pointer px-3 py-2 text-sm text-gray-100 hover:bg-teal-700">
+              <b>{o.order}</b> · {o.ac_reg} · {o.description?.slice(0, 50)}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/* ===================== GRID INPUT ===================== */
 
 const EDIT = ['order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom'] as const;
 type EditKey = (typeof EDIT)[number];
-type Draft = { id: number } & Record<EditKey, string>;
-type OrderInfo = { ac_reg: string | null; description: string | null };
+type Draft = {
+  id: number;
+  ok: boolean | null; // null = belum dicek, true = ada di mntp_tcr, false = tidak ada
+  ac_reg: string | null;
+  description: string | null;
+} & Record<EditKey, string>;
 
-const EDIT_W: Record<EditKey, string> = {
-  order: 'w-28', pir: 'w-28', pn_mat: 'w-40', desc_mat: 'w-56', qty_req: 'w-20', uom: 'w-16',
+const EDIT_W: Record<Exclude<EditKey, 'order'>, string> = {
+  pir: 'w-28', pn_mat: 'w-40', desc_mat: 'w-56', qty_req: 'w-20', uom: 'w-16',
 };
-const gridInput =
-  'rounded border border-gray-200 bg-white px-2 py-1 text-sm focus:border-blue-500 focus:outline-none';
 
 let draftSeq = 1;
-const newDraft = (order = ''): Draft =>
-  ({ id: draftSeq++, order, pir: '', pn_mat: '', desc_mat: '', qty_req: '', uom: '' });
+const newDraft = (from?: Draft): Draft => ({
+  id: draftSeq++,
+  order: from?.order ?? '', ok: from?.ok ?? null,
+  ac_reg: from?.ac_reg ?? null, description: from?.description ?? null,
+  pir: '', pn_mat: '', desc_mat: '', qty_req: '', uom: '',
+});
+
+async function lookupOrders(nums: number[]): Promise<Map<number, OrderOption>> {
+  const map = new Map<number, OrderOption>();
+  for (let i = 0; i < nums.length; i += 500) {
+    const { data, error } = await supabase.rpc('lookup_orders', { arr: nums.slice(i, i + 500) });
+    if (error) throw new Error(error.message);
+    ((data as OrderOption[]) ?? []).forEach((d) => map.set(Number(d.order), d));
+  }
+  return map;
+}
 
 /* ===================== HALAMAN ===================== */
 
 export default function Material() {
-  // grid input
+  const [showInput, setShowInput] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([newDraft()]);
-  const [info, setInfo] = useState<Record<string, OrderInfo | null>>({});
   const [saving, setSaving] = useState(false);
 
-  // tabel data
   const [rows, setRows] = useState<Material[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(0);
@@ -151,11 +232,15 @@ export default function Material() {
       .order('no', { ascending: false })
       .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
 
-    if (orderFilter) q = q.eq('order', Number(orderFilter));
-    if (search.trim()) {
-      const s = search.trim().replace(/[,()]/g, '');
-      q = q.or(`pn_mat.ilike.%${s}%,desc_mat.ilike.%${s}%,pir.ilike.%${s}%,ac_reg.ilike.%${s}%`);
-    }
+    // catatan: filter kolom "order" harus lewat or()/and(), karena .eq('order') bentrok dengan parameter sort PostgREST
+    const s = search.trim().replace(/[,()]/g, '');
+    const textOr = s
+      ? `or(pn_mat.ilike.%${s}%,desc_mat.ilike.%${s}%,pir.ilike.%${s}%,ac_reg.ilike.%${s}%)`
+      : '';
+    if (orderFilter && textOr) q = q.and(`order.eq.${Number(orderFilter)},${textOr}`);
+    else if (orderFilter) q = q.or(`order.eq.${Number(orderFilter)}`);
+    else if (textOr) q = q.or(textOr.slice(3, -1));
+
     const { data, count, error } = await q;
     if (error) { Swal.fire('Gagal', error.message, 'error'); return; }
     setRows((data as Material[]) ?? []);
@@ -169,40 +254,42 @@ export default function Material() {
     setTimeout(() => {
       const el = gridRef.current?.querySelector<HTMLInputElement>(`[data-cell="${r}-${c}"]`);
       el?.focus(); el?.select();
-    }, 0);
+    }, 30);
   }
 
-  async function lookupOrders(list: string[]) {
-    const need = [...new Set(list.filter((o) => o && !(o in info)))];
-    if (!need.length) return;
-    const { data } = await supabase.from('mntp_tcr')
-      .select('order,ac_reg,description').in('order', need.map(Number));
-    const found = new Map<string, OrderInfo>();
-    ((data as { order: number; ac_reg: string | null; description: string | null }[]) ?? [])
-      .forEach((d) => found.set(String(d.order), { ac_reg: d.ac_reg, description: d.description }));
-    setInfo((p) => {
-      const n = { ...p };
-      need.forEach((o) => { n[o] = found.get(o) ?? null; });
-      return n;
-    });
+  function updateDraft(i: number, changes: Partial<Draft>) {
+    setDrafts((p) => p.map((d, idx) => (idx === i ? { ...d, ...changes } : d)));
   }
 
-  function setCell(i: number, key: EditKey, val: string) {
-    setDrafts((p) => p.map((d, idx) => (idx === i ? { ...d, [key]: key === 'order' ? val.replace(/\D/g, '') : val } : d)));
+  // resolve order (hasil paste / blur) ke ac_reg & description
+  async function resolveOrders(nums: string[]) {
+    const list = [...new Set(nums.filter(Boolean).map(Number))];
+    if (!list.length) return;
+    try {
+      const map = await lookupOrders(list);
+      setDrafts((p) => p.map((d) => {
+        if (!d.order || !list.includes(Number(d.order))) return d;
+        const o = map.get(Number(d.order));
+        return o ? { ...d, ok: true, ac_reg: o.ac_reg, description: o.description }
+                 : { ...d, ok: false, ac_reg: null, description: null };
+      }));
+    } catch (e) {
+      Swal.fire('Gagal cek order', (e as Error).message, 'error');
+    }
   }
 
-  // tombol "+": baris baru di bawah, order sama
+  // tombol "+": baris baru di bawah dengan order yang sama
   function addRowBelow(i: number) {
     setDrafts((p) => {
       const n = [...p];
-      n.splice(i + 1, 0, newDraft(p[i].order));
+      n.splice(i + 1, 0, newDraft(p[i]));
       return n;
     });
     focusCell(i + 1, 2); // langsung ke pn_mat
   }
 
   function removeDraft(i: number) {
-    setDrafts((p) => (p.length === 1 ? [newDraft(p[0].order)] : p.filter((_, idx) => idx !== i)));
+    setDrafts((p) => (p.length === 1 ? [newDraft(p[0])] : p.filter((_, idx) => idx !== i)));
   }
 
   function onKey(e: KeyboardEvent<HTMLInputElement>, i: number, c: number) {
@@ -216,10 +303,10 @@ export default function Material() {
     }
   }
 
-  // tempel dari Excel (tab / baris baru)
+  // tempel dari Excel (urutan kolom: order, pir, pn_mat, desc_mat, qty_req, uom)
   function onPaste(e: ClipboardEvent<HTMLInputElement>, i: number, c: number) {
     const text = e.clipboardData.getData('text');
-    if (!text.includes('\t') && !text.includes('\n')) return; // paste biasa
+    if (!text.includes('\t') && !text.includes('\n')) return;
     e.preventDefault();
     const lines = text.replace(/\r/g, '').split('\n').filter((l, idx, a) => l !== '' || idx < a.length - 1);
     const touched: string[] = [];
@@ -227,61 +314,66 @@ export default function Material() {
       const n = [...p];
       lines.forEach((line, li) => {
         const idx = i + li;
-        if (!n[idx]) n[idx] = newDraft(n[idx - 1]?.order ?? '');
+        if (!n[idx]) n[idx] = newDraft(n[idx - 1]);
         line.split('\t').forEach((val, ci) => {
           const key = EDIT[c + ci];
           if (!key) return;
-          const clean = key === 'order' ? val.replace(/\D/g, '') : val.trim();
-          n[idx] = { ...n[idx], [key]: clean };
-          if (key === 'order') touched.push(clean);
+          if (key === 'order') {
+            const clean = val.replace(/\D/g, '');
+            n[idx] = { ...n[idx], order: clean, ok: null, ac_reg: null, description: null };
+            touched.push(clean);
+          } else {
+            n[idx] = { ...n[idx], [key]: val.trim() };
+          }
         });
       });
       return n;
     });
-    setTimeout(() => lookupOrders(touched), 0);
+    setTimeout(() => resolveOrders(touched), 0);
   }
 
   /* ---------- simpan semua baris grid ---------- */
   async function saveAll() {
     const filled = drafts.filter((d) => d.order || d.pn_mat || d.pir || d.desc_mat || d.qty_req || d.uom);
     if (!filled.length) { Swal.fire('Belum ada data', '', 'info'); return; }
-
-    const bad = filled.findIndex((d) => !d.order || !d.pn_mat.trim());
-    if (bad >= 0) {
-      Swal.fire('Data belum lengkap', 'Setiap baris wajib punya order dan pn_mat.', 'warning');
+    if (filled.some((d) => !d.order || !d.pn_mat.trim())) {
+      Swal.fire('Data belum lengkap', 'Setiap baris wajib punya order dan P/N.', 'warning');
       return;
     }
 
     setSaving(true);
-    const uniq = [...new Set(filled.map((d) => Number(d.order)))];
-    const { data: ok, error: e1 } = await supabase.from('mntp_tcr').select('order').in('order', uniq);
-    if (e1) { setSaving(false); Swal.fire('Gagal', e1.message, 'error'); return; }
-    const exist = new Set((ok as { order: number }[]).map((x) => Number(x.order)));
-    const missing = uniq.filter((o) => !exist.has(o));
-    if (missing.length) {
+    try {
+      const uniq = [...new Set(filled.map((d) => Number(d.order)))];
+      const map = await lookupOrders(uniq);
+      const missing = uniq.filter((o) => !map.has(o));
+      if (missing.length) {
+        resolveOrders(missing.map(String));
+        Swal.fire('Order tidak ada di mntp_tcr', missing.join(', '), 'error');
+        return;
+      }
+
+      const payload = filled.map((d) => ({
+        order: Number(d.order),
+        pir: d.pir.trim() || null,
+        pn_mat: d.pn_mat.trim(),
+        desc_mat: d.desc_mat.trim() || null,
+        qty_req: Number(d.qty_req) || 0,
+        uom: d.uom.trim() || null,
+      }));
+
+      const { error } = await supabase.from('mntp_material').insert(payload);
+      if (error) { Swal.fire('Gagal', error.message, 'error'); return; }
+
+      Swal.fire({ icon: 'success', title: `${payload.length} material tersimpan`, timer: 1000, showConfirmButton: false });
+      setDrafts([newDraft(filled[filled.length - 1])]); // order terakhir dipertahankan
+      focusCell(0, 2);
+      setPage(0);
+      load();
+    } catch (e) {
+      Swal.fire('Gagal', (e as Error).message, 'error');
+    } finally {
       setSaving(false);
-      Swal.fire('Order tidak ada di mntp_tcr', missing.join(', '), 'error');
-      return;
     }
-
-    const payload = filled.map((d) => ({
-      order: Number(d.order),
-      pir: d.pir.trim() || null,
-      pn_mat: d.pn_mat.trim(),
-      desc_mat: d.desc_mat.trim() || null,
-      qty_req: Number(d.qty_req) || 0,
-      uom: d.uom.trim() || null,
-    }));
-
-    const { error } = await supabase.from('mntp_material').insert(payload);
-    setSaving(false);
-    if (error) { Swal.fire('Gagal', error.message, 'error'); return; }
-
-    Swal.fire({ icon: 'success', title: `${payload.length} material tersimpan`, timer: 1000, showConfirmButton: false });
-    setDrafts([newDraft(filled[filled.length - 1].order)]); // order terakhir dipertahankan
-    focusCell(0, 2);
-    setPage(0);
-    load();
   }
 
   /* ---------- edit inline tabel data ---------- */
@@ -313,8 +405,7 @@ export default function Material() {
     if (error) Swal.fire('Gagal', error.message, 'error'); else load();
   }
 
-  /* ---------- import Excel ---------- */
-  // Header: order, pir, pn_mat, desc_mat, qty_req, uom
+  /* ---------- import Excel (header: order, pir, pn_mat, desc_mat, qty_req, uom) ---------- */
   async function importExcel(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = '';
@@ -335,21 +426,20 @@ export default function Material() {
 
     if (!data.length) { Swal.fire('File kosong / header tidak sesuai', '', 'warning'); return; }
 
-    const uniq = [...new Set(data.map((r) => r.order))];
-    const found = new Set<number>();
-    for (let i = 0; i < uniq.length; i += 200) {
-      const { data: d, error } = await supabase.from('mntp_tcr')
-        .select('order').in('order', uniq.slice(i, i + 200));
-      if (error) { Swal.fire('Gagal', error.message, 'error'); return; }
-      (d as { order: number }[]).forEach((x) => found.add(Number(x.order)));
-    }
-    const missing = uniq.filter((o) => !found.has(o));
-    if (missing.length) {
-      Swal.fire({
-        icon: 'error',
-        title: `${missing.length} order belum ada di mntp_tcr`,
-        text: missing.slice(0, 20).join(', ') + (missing.length > 20 ? ' ...' : ''),
-      });
+    try {
+      const uniq = [...new Set(data.map((r) => r.order))];
+      const map = await lookupOrders(uniq);
+      const missing = uniq.filter((o) => !map.has(o));
+      if (missing.length) {
+        Swal.fire({
+          icon: 'error',
+          title: `${missing.length} order belum ada di mntp_tcr`,
+          text: missing.slice(0, 20).join(', ') + (missing.length > 20 ? ' ...' : ''),
+        });
+        return;
+      }
+    } catch (err) {
+      Swal.fire('Gagal cek order', (err as Error).message, 'error');
       return;
     }
 
@@ -363,116 +453,52 @@ export default function Material() {
     load();
   }
 
-  const input = 'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none';
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const th = 'whitespace-nowrap border-b px-2 py-2 font-medium';
 
   return (
-    <div className="space-y-6 p-6">
-      <h1 className="text-xl font-semibold">Material per Order</h1>
-
-      {/* ============ GRID INPUT SEBARIS ============ */}
-      <div className="rounded-xl border bg-white p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs text-gray-500">
-            Enter / ↓ = baris bawah · Enter di baris terakhir = tambah baris · tombol + = baris baru dengan order sama · bisa paste dari Excel
-          </p>
-          <div className="flex gap-2">
-            <label className="flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2 text-sm hover:bg-gray-50">
-              <FiUpload /> Import Excel
-              <input type="file" accept=".xlsx,.xls,.csv" hidden onChange={importExcel} />
-            </label>
-            <button onClick={saveAll} disabled={saving}
-                    className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm text-white disabled:opacity-40">
-              <FiSave /> {saving ? 'Menyimpan...' : 'Simpan semua'}
-            </button>
-          </div>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table ref={gridRef} className="text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600">
-              <tr>
-                <th className={th}>#</th>
-                <th className={th}>order *</th>
-                <th className={th}>ac_reg</th>
-                <th className={th}>description</th>
-                <th className={th}>pir</th>
-                <th className={th}>pn_mat *</th>
-                <th className={th}>desc_mat</th>
-                <th className={th}>qty_req</th>
-                <th className={th}>uom</th>
-                <th className={th}></th>
-              </tr>
-            </thead>
-            <tbody>
-              {drafts.map((d, i) => {
-                const oi = d.order ? info[d.order] : undefined;
-                return (
-                  <tr key={d.id} className="border-b">
-                    <td className="px-2 text-gray-400">{i + 1}</td>
-                    {EDIT.map((k, c) => (
-                      <td key={k} className="px-1 py-1">
-                        <input
-                          data-cell={`${i}-${c}`}
-                          className={`${gridInput} ${EDIT_W[k]} ${k === 'order' && oi === null ? 'border-red-500 bg-red-50' : ''}`}
-                          type={k === 'qty_req' ? 'number' : 'text'}
-                          step="any"
-                          value={d[k]}
-                          placeholder={k === 'order' ? 'no. order' : ''}
-                          onChange={(e) => setCell(i, k, e.target.value)}
-                          onBlur={() => { if (k === 'order') lookupOrders([d.order]); }}
-                          onKeyDown={(e) => onKey(e, i, c)}
-                          onPaste={(e) => onPaste(e, i, c)}
-                        />
-                      </td>
-                    ))}
-                    <td className="px-1 py-1">
-                      <button onClick={() => addRowBelow(i)} title="Tambah baris (order sama)"
-                              className="rounded border border-blue-200 p-1.5 text-blue-600 hover:bg-blue-50">
-                        <FiPlus />
-                      </button>
-                      <button onClick={() => removeDraft(i)} title="Hapus baris"
-                              className="ml-1 rounded border border-gray-200 p-1.5 text-red-500 hover:bg-red-50">
-                        <FiTrash2 />
-                      </button>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+    <div className="space-y-4 bg-zinc-900 p-4 text-gray-100">
+      {/* ============ TOOLBAR ============ */}
+      <div className="flex flex-wrap items-center gap-2">
+        <h1 className="mr-2 text-lg font-semibold">Material per Order</h1>
+        <input className={`${inputCls} w-64`} placeholder="Cari P/N / desc / PIR / A/C Reg..."
+               value={search} onChange={(e) => { setPage(0); setSearch(e.target.value); }} />
+        <input className={`${inputCls} w-40`} placeholder="Filter order"
+               value={orderFilter}
+               onChange={(e) => { setPage(0); setOrderFilter(e.target.value.replace(/\D/g, '')); }} />
+        <button onClick={load}
+                className="flex items-center gap-2 rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-500">
+          <FiRefreshCw /> Refresh
+        </button>
+        <button onClick={() => setShowInput(true)}
+                className="flex items-center gap-2 rounded-lg bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-500">
+          <FiPlus /> Input Data
+        </button>
+        <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-zinc-600 px-3 py-2 text-sm hover:bg-zinc-800">
+          <FiUpload /> Import Excel
+          <input type="file" accept=".xlsx,.xls,.csv" hidden onChange={importExcel} />
+        </label>
       </div>
 
-      {/* ============ TABEL DATA ============ */}
-      <div className="rounded-xl border bg-white p-4">
-        <div className="mb-3 flex flex-wrap gap-2">
-          <input className={`${input} max-w-xs`} placeholder="Cari pn / desc / pir / ac_reg..."
-                 value={search} onChange={(e) => { setPage(0); setSearch(e.target.value); }} />
-          <input className={`${input} max-w-[10rem]`} placeholder="Filter order"
-                 value={orderFilter}
-                 onChange={(e) => { setPage(0); setOrderFilter(e.target.value.replace(/\D/g, '')); }} />
-        </div>
-
+      {/* ============ TABEL MATERIAL ============ */}
+      <div className="rounded-xl border border-zinc-700 bg-zinc-900 p-3">
         <div className="overflow-x-auto">
           <table className="text-left text-sm">
-            <thead className="bg-gray-50 text-gray-600">
+            <thead>
               <tr>
-                {COLS_A.map((c) => <th key={c.key} rowSpan={2} className={th}>{c.label}</th>)}
-                <th colSpan={COLS_P.length} className={`${th} border-x bg-amber-50 text-center`}>Process</th>
-                {COLS_B.map((c) => <th key={c.key} rowSpan={2} className={th}>{c.label}</th>)}
-                <th rowSpan={2} className={th}></th>
+                {COLS_A.map((c) => <th key={c.key} rowSpan={2} className={thCls}>{c.label}</th>)}
+                <th colSpan={COLS_P.length} className={`${thCls} border-x border-teal-500 text-center`}>Process</th>
+                {COLS_B.map((c) => <th key={c.key} rowSpan={2} className={thCls}>{c.label}</th>)}
+                <th rowSpan={2} className={thCls}></th>
               </tr>
               <tr>
                 {COLS_P.map((c) => (
-                  <th key={c.key} className={`${th} border-x bg-amber-50`}>{c.label}</th>
+                  <th key={c.key} className={`${thCls} border-x border-teal-500`}>{c.label}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {rows.map((r) => (
-                <tr key={r.no} className="border-b align-middle hover:bg-gray-50">
+                <tr key={r.no} className="border-b border-zinc-700 align-middle hover:bg-zinc-800">
                   {ALL_COLS.map((c) => {
                     const v = r[c.key] as string | number | null;
                     return (
@@ -498,14 +524,14 @@ export default function Material() {
                     );
                   })}
                   <td className="px-2">
-                    <button onClick={() => remove(r.no)} className="text-red-500 hover:text-red-700">
+                    <button onClick={() => remove(r.no)} className="text-red-400 hover:text-red-300">
                       <FiTrash2 />
                     </button>
                   </td>
                 </tr>
               ))}
               {!rows.length && (
-                <tr><td colSpan={ALL_COLS.length + 1} className="px-3 py-6 text-center text-gray-400">
+                <tr><td colSpan={ALL_COLS.length + 1} className="px-3 py-8 text-center text-gray-500">
                   Belum ada data
                 </td></tr>
               )}
@@ -513,17 +539,131 @@ export default function Material() {
           </table>
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-sm">
+        <div className="mt-3 flex items-center justify-between text-sm text-gray-300">
           <span>{total} material</span>
           <div className="flex items-center gap-2">
             <button disabled={page === 0} onClick={() => setPage(page - 1)}
-                    className="rounded border px-3 py-1 disabled:opacity-40">Prev</button>
+                    className="rounded border border-zinc-600 px-3 py-1 disabled:opacity-40">Prev</button>
             <span>{page + 1} / {pages}</span>
             <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}
-                    className="rounded border px-3 py-1 disabled:opacity-40">Next</button>
+                    className="rounded border border-zinc-600 px-3 py-1 disabled:opacity-40">Next</button>
           </div>
         </div>
       </div>
+
+      {/* ============ POPUP INPUT DATA ============ */}
+      {showInput && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/70 p-6">
+          <div className="w-full max-w-6xl rounded-xl border border-zinc-600 bg-zinc-900 shadow-2xl">
+            <div className="flex items-center justify-between rounded-t-xl bg-teal-700 px-4 py-3">
+              <h2 className="font-semibold text-white">Input Material</h2>
+              <button onClick={() => setShowInput(false)} className="text-white hover:text-gray-200">
+                <FiX size={20} />
+              </button>
+            </div>
+
+            <div className="space-y-3 p-4">
+              <p className="text-xs text-gray-400">
+                Ketik 3 digit order lalu pilih saran (Enter = pilih saran teratas). A/C Reg &amp; Description terisi otomatis.
+                Enter / ↓ = baris bawah · Enter di baris terakhir = tambah baris · tombol + = baris baru dengan order sama ·
+                bisa paste dari Excel (urutan: order, PIR, P/N, desc, qty, UoM).
+              </p>
+
+              <div className="overflow-x-auto pb-24">
+                <table ref={gridRef} className="text-left text-sm">
+                  <thead>
+                    <tr>
+                      <th className={thCls}>#</th>
+                      <th className={thCls}>Order *</th>
+                      <th className={thCls}>A/C Reg</th>
+                      <th className={thCls}>Description</th>
+                      <th className={thCls}>PIR</th>
+                      <th className={thCls}>P/N *</th>
+                      <th className={thCls}>Desc. Material</th>
+                      <th className={thCls}>Qty Req</th>
+                      <th className={thCls}>UoM</th>
+                      <th className={thCls}></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {drafts.map((d, i) => (
+                      <tr key={d.id} className="border-b border-zinc-700">
+                        <td className="px-2 text-gray-500">{i + 1}</td>
+
+                        <td className="px-1 py-1">
+                          <OrderCell
+                            value={d.order}
+                            cell={`${i}-0`}
+                            status={d.ok === true ? 'ok' : d.ok === false && d.order ? 'bad' : 'none'}
+                            onType={(v) => updateDraft(i, { order: v, ok: null, ac_reg: null, description: null })}
+                            onPick={(o) => updateDraft(i, {
+                              order: String(o.order), ok: true, ac_reg: o.ac_reg, description: o.description,
+                            })}
+                            onEnterDone={() => focusCell(i, 1)}
+                            onKeyDown={(e) => onKey(e, i, 0)}
+                            onPaste={(e) => onPaste(e, i, 0)}
+                            onBlurCheck={() => { if (d.order && d.ok !== true) resolveOrders([d.order]); }}
+                          />
+                        </td>
+
+                        {/* otomatis dari mntp_tcr, read-only */}
+                        <td className="px-1 py-1">
+                          <span className="block w-24 truncate px-2 text-teal-300">{d.ac_reg ?? ''}</span>
+                        </td>
+                        <td className="px-1 py-1">
+                          <span className="block w-64 truncate px-2 text-teal-300" title={d.description ?? ''}>
+                            {d.description ?? ''}
+                          </span>
+                        </td>
+
+                        {EDIT.slice(1).map((k, ci) => {
+                          const c = ci + 1;
+                          return (
+                            <td key={k} className="px-1 py-1">
+                              <input
+                                data-cell={`${i}-${c}`}
+                                className={`${gridInput} ${EDIT_W[k as Exclude<EditKey, 'order'>]}`}
+                                type={k === 'qty_req' ? 'number' : 'text'}
+                                step="any"
+                                value={d[k]}
+                                onChange={(e) => updateDraft(i, { [k]: e.target.value })}
+                                onKeyDown={(e) => onKey(e, i, c)}
+                                onPaste={(e) => onPaste(e, i, c)}
+                              />
+                            </td>
+                          );
+                        })}
+
+                        <td className="whitespace-nowrap px-1 py-1">
+                          <button onClick={() => addRowBelow(i)} title="Tambah baris (order sama)"
+                                  className="rounded border border-teal-500 p-1.5 text-teal-300 hover:bg-teal-900">
+                            <FiPlus />
+                          </button>
+                          <button onClick={() => removeDraft(i)} title="Hapus baris"
+                                  className="ml-1 rounded border border-zinc-600 p-1.5 text-red-400 hover:bg-zinc-800">
+                            <FiTrash2 />
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 rounded-b-xl border-t border-zinc-700 px-4 py-3">
+              <button onClick={() => setShowInput(false)}
+                      className="rounded-lg border border-zinc-600 px-4 py-2 text-sm hover:bg-zinc-800">
+                Tutup
+              </button>
+              <button onClick={saveAll} disabled={saving}
+                      className="flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-500 disabled:opacity-40">
+                <FiSave /> {saving ? 'Menyimpan...' : 'Simpan semua'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
