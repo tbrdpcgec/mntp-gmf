@@ -8,6 +8,7 @@
     "@supabase/auth-ui-shared": "^0.1.8",
     "@supabase/supabase-js": "^2.50.3",
     "dayjs": "^1.11.13",
+    "exceljs": "^4.4.0",
     "lucide": "^0.525.0",
     "pdfmake": "^0.2.20",
     "react": "^19.1.0",
