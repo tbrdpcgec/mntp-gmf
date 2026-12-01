@@ -4,7 +4,7 @@ import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
 import {
   FiPlus, FiUpload, FiTrash2, FiSave, FiX, FiRefreshCw, FiSearch, FiArrowUp, FiArrowDown,
-  FiDownload, FiCheckSquare, FiFileText,
+  FiDownload, FiCheckSquare, FiFileText, FiChevronDown, FiArchive, FiExternalLink,
 } from 'react-icons/fi';
 import { supabase } from '../supabaseClient'; // sesuaikan path client Anda
 
@@ -115,6 +115,7 @@ function applyFilters(q: any, a: Applied): any {
 }
 
 const PAGE_SIZE = 100;
+const ARCHIVE_URL = 'https://drive.google.com/drive/folders/1yfrbUVmc-H4OyNnzQwkaueerrxyiLtV5?usp=sharing';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
 /* ---------- gaya ---------- */
@@ -312,6 +313,7 @@ export default function Material() {
   const [marked, setMarked] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
 
+  const [showActions, setShowActions] = useState(false);
   // import
   const [showImport, setShowImport] = useState(false);
   const [impName, setImpName] = useState('');
@@ -685,6 +687,150 @@ export default function Material() {
     else { setMarked((p) => { const n = new Set(p); n.delete(no); return n; }); load(); }
   }
 
+
+/* ---------- Actions: hapus & arsip ---------- */
+async function fetchMarked(): Promise<Material[]> {
+  const ids = [...marked];
+  const out: Material[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase.from('mntp_material').select('*').in('no', ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+    out.push(...((data as Material[]) ?? []));
+  }
+  return out.sort((a, b) => a.order - b.order || a.no - b.no);
+}
+
+async function deleteIds(ids: number[]) {
+  for (let i = 0; i < ids.length; i += 200) {
+    const { error } = await supabase.from('mntp_material').delete().in('no', ids.slice(i, i + 200));
+    if (error) throw new Error(error.message);
+  }
+}
+
+async function deleteMarked() {
+  setShowActions(false);
+  if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
+  const ok = await Swal.fire({
+    title: `Hapus ${marked.size} baris?`, text: 'Data tidak bisa dikembalikan.',
+    icon: 'warning', showCancelButton: true, confirmButtonText: 'Hapus', confirmButtonColor: '#dc2626',
+  });
+  if (!ok.isConfirmed) return;
+  try {
+    await deleteIds([...marked]);
+    setMarked(new Set());
+    await load();
+    Swal.fire({ icon: 'success', title: 'Data dihapus', timer: 1200, showConfirmButton: false });
+  } catch (e) {
+    Swal.fire('Gagal menghapus', (e as Error).message, 'error');
+  }
+}
+
+// Excel arsip: semua kolom, header berkelompok, warna sama dengan tabel
+async function downloadArchive(data: Material[]) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const mod: any = await import('exceljs');
+  const wb = new (mod.default ?? mod).Workbook();
+  const ws = wb.addWorksheet('Arsip');
+
+  const cols: { label: string; key: keyof Material | null }[] = [
+    { label: 'No', key: null },
+    ...COLS_BASE.map((c) => ({ label: c.label, key: c.key })),
+    ...GROUPS.flatMap((g) => g.cols.map((c) => ({ label: c.label, key: c.key }))),
+    { label: 'Vendor', key: 'vendor' },
+  ];
+
+  const r1 = ws.addRow([]);
+  const r2 = ws.addRow([]);
+  const baseCount = 1 + COLS_BASE.length;
+  let ci = 1;
+  for (; ci <= baseCount; ci++) {
+    r1.getCell(ci).value = cols[ci - 1].label;
+    ws.mergeCells(1, ci, 2, ci);
+  }
+  GROUPS.forEach((g) => {
+    r1.getCell(ci).value = g.title;
+    if (g.cols.length > 1) ws.mergeCells(1, ci, 1, ci + g.cols.length - 1);
+    g.cols.forEach((c, k) => { r2.getCell(ci + k).value = c.label; });
+    ci += g.cols.length;
+  });
+  r1.getCell(ci).value = 'Vendor';
+  ws.mergeCells(1, ci, 2, ci);
+
+  data.forEach((r, i) => {
+    ws.addRow(cols.map((c) => (c.key === null ? i + 1 : (r[c.key] as string | number | null) ?? '')));
+  });
+
+  const thin = { style: 'thin', color: { argb: 'FFD0D0D0' } };
+  const border = { top: thin, left: thin, bottom: thin, right: thin };
+  const priceIdx = cols.findIndex((c) => c.key === 'price') + 1;
+  const totalIdx = cols.findIndex((c) => c.key === 'total_price') + 1;
+
+  for (let r = 1; r <= data.length + 2; r++) {
+    for (let c = 1; c <= cols.length; c++) {
+      const cell = ws.getRow(r).getCell(c);
+      cell.border = border;
+      if (r <= 2) {
+        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00919F' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+      } else {
+        cell.font = { size: 10 };
+        cell.alignment = { vertical: 'middle' };
+        if (c === priceIdx || c === totalIdx) cell.numFmt = '"$"#,##0.00';
+        if (c === 2) cell.numFmt = '0';
+      }
+    }
+  }
+  cols.forEach((c, i) => {
+    ws.getColumn(i + 1).width =
+      c.key === 'description' || c.key === 'desc_mat' ? 38 : c.key === null ? 6 : 15;
+  });
+  ws.views = [{ state: 'frozen', ySplit: 2 }];
+
+  const buf = await wb.xlsx.writeBuffer();
+  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `Arsip_Material_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+async function archiveAndDelete() {
+  setShowActions(false);
+  if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
+  const first = await Swal.fire({
+    title: `Arsip + hapus ${marked.size} baris?`,
+    text: 'File Excel akan diunduh dulu. Data baru dihapus setelah Anda konfirmasi.',
+    icon: 'question', showCancelButton: true, confirmButtonText: 'Lanjut',
+  });
+  if (!first.isConfirmed) return;
+
+  try {
+    Swal.fire({ title: 'Menyiapkan arsip...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+    const data = await fetchMarked();
+    await downloadArchive(data);
+
+    const res = await Swal.fire({
+      icon: 'success',
+      title: `Arsip ${data.length} baris terunduh`,
+      html: 'Unggah file ke folder arsip Drive, lalu hapus data dari tabel.',
+      showDenyButton: true, showCancelButton: true,
+      confirmButtonText: 'Hapus data sekarang', confirmButtonColor: '#dc2626',
+      denyButtonText: 'Buka folder arsip', cancelButtonText: 'Jangan hapus',
+      preDeny: () => { window.open(ARCHIVE_URL, '_blank', 'noopener'); return false; }, // dialog tetap terbuka
+    });
+    if (!res.isConfirmed) return;
+
+    await deleteIds(data.map((d) => d.no));
+    setMarked(new Set());
+    await load();
+    Swal.fire({ icon: 'success', title: `${data.length} baris diarsip & dihapus`, timer: 1500, showConfirmButton: false });
+  } catch (e) {
+    Swal.fire('Gagal', (e as Error).message, 'error');
+  }
+}
+
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const setF = (k: FilterKey, v: string) => setFInput((p) => ({ ...p, [k]: v }));
 
@@ -693,15 +839,19 @@ export default function Material() {
     <div className="flex h-[calc(100vh-4rem)] flex-col gap-2 bg-[#1e1e1e] p-3 text-xs text-gray-100">
       {/* ============ TOOLBAR ============ */}
       <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => { setSearchInput(''); searchRef.current?.focus(); }}
-                title="Kosongkan kotak cari"
-                className="rounded-md bg-[#00919f] p-2 text-white hover:opacity-90">
-          <FiSearch size={15} />
-        </button>
+      <button onClick={() => setShowInput(true)} className={`${btn} bg-[#00919f] hover:bg-green-600`}><FiPlus /> Input Data</button>
+     
+      <button onClick={openImport} className={`${btn} bg-green-500 hover:bg-green-400`}><FiUpload /> Import Excel</button>
+
+      <button onClick={refresh} className={`${btn} bg-blue-600 hover:bg-blue-500`}><FiRefreshCw /> Refresh</button>
+
         <input ref={searchRef} className={`${inputCls} w-64`}
                placeholder="Cari di semua kolom (selain order)..."
                value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
 
+<button onClick={resetFilters} className="rounded-md border border-zinc-500 px-3 py-1.5 hover:bg-zinc-700">
+  Reset filter
+</button>
 
         <select className={`${inputCls} w-44`} value={sortKey}
                 onChange={(e) => { setSortKey(e.target.value); setPage(0); }}>
@@ -710,19 +860,46 @@ export default function Material() {
         </select>
         <button onClick={() => { setAsc((a) => !a); setPage(0); }} disabled={!sortKey}
                 className="flex items-center gap-1 rounded-md border border-zinc-500 px-3 py-1.5 hover:bg-zinc-700 disabled:opacity-40">
-          {asc ? <FiArrowUp /> : <FiArrowDown />} {asc ? 'Naik' : 'Turun'}
+          {asc ? <FiArrowUp /> : <FiArrowDown />} {asc ? 'A-Z' : 'Z-A'}
         </button>
 
-        <button onClick={refresh} className={`${btn} bg-blue-600 hover:bg-blue-500`}><FiRefreshCw /> Refresh</button>
-        <button onClick={() => setShowInput(true)} className={`${btn} bg-green-600 hover:bg-green-500`}><FiPlus /> Input Data</button>
-        <button onClick={openImport} className={`${btn} border border-zinc-500 hover:bg-zinc-700`}><FiUpload /> Import Excel</button>
+    
 
-        <button onClick={resetFilters} className="rounded-md border border-zinc-500 px-3 py-1.5 hover:bg-zinc-700">
-  Reset filter
-</button>
-<button onClick={exportCogs} className={`${btn} bg-emerald-700 hover:bg-emerald-600`}>
-  <FiDownload /> Download COGS ({marked.size})
-</button>
+
+<span className="mx-1 h-5 w-px bg-zinc-600" />
+
+<div className="relative">
+  <button onClick={() => setShowActions((s) => !s)}
+          className={`${btn} border border-zinc-500 hover:bg-zinc-700`}>
+    Actions <FiChevronDown />
+  </button>
+  {showActions && (
+    <>
+      <div className="fixed inset-0 z-20" onClick={() => setShowActions(false)} />
+      <div className="absolute left-0 top-full z-30 mt-1 w-60 overflow-hidden rounded-md border border-zinc-600 bg-[#2a2a2a] shadow-xl">
+  <button onClick={() => { setShowActions(false); exportCogs(); }}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-100 hover:bg-zinc-700">
+    <FiDownload /> Download COGS ({marked.size})
+  </button>
+  <div className="border-t border-zinc-600" />
+  <button onClick={deleteMarked}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-zinc-700">
+    <FiTrash2 /> Delete data ({marked.size} ditandai)
+  </button>
+  <div className="border-t border-zinc-600" />
+  <button onClick={archiveAndDelete}
+          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-100 hover:bg-zinc-700">
+    <FiArchive /> Archive + Delete ({marked.size})
+  </button>
+</div>
+    </>
+  )}
+</div>
+
+<a href={ARCHIVE_URL} target="_blank" rel="noreferrer"
+   className={`${btn} border border-[#00919f] text-[#4dd0dd] hover:bg-zinc-700`}>
+  <FiExternalLink /> Folder Arsip
+</a>
       </div>
 
     
