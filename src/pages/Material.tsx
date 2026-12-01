@@ -276,16 +276,17 @@ async function lookupOrders(nums: number[]): Promise<Map<number, OrderOption>> {
 /* ===================== IMPORT EXCEL ===================== */
 
 type ImpRow = {
-  order: number; pir: string | null; pn_mat: string; desc_mat: string | null; qty_req: number; uom: string | null;
+  order: number; pir: string | null; pn_mat: string; desc_mat: string | null;
+  qty_req: number; uom: string | null; price: number;
 };
-const TEMPLATE_HEADER = ['order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom'];
+const TEMPLATE_HEADER = ['order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom', 'price'];
 
 function downloadTemplate() {
   const ws = XLSX.utils.aoa_to_sheet([
     TEMPLATE_HEADER,
-    [806299918, '', 'P/N CONTOH', 'DESKRIPSI MATERIAL', 1, 'EA'],
+    [806299918, '', 'P/N CONTOH', 'DESKRIPSI MATERIAL', 1, 'EA', 125.5],
   ]);
-  ws['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 36 }, { wch: 10 }, { wch: 8 }];
+  ws['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 20 }, { wch: 36 }, { wch: 10 }, { wch: 8 }, { wch: 12 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Template');
   XLSX.writeFile(wb, 'template_import_material.xlsx');
@@ -507,6 +508,7 @@ export default function Material() {
         desc_mat: String(r.desc_mat ?? '').trim() || null,
         qty_req: Number(r.qty_req) || 0,
         uom: String(r.uom ?? '').trim() || null,
+        price: Number(String(r.price ?? '').replace(/[$,\s]/g, '')) || 0,
       }));
       const valid = parsed.filter((r) => r.order && r.pn_mat);
       const uniq = [...new Set(valid.map((r) => r.order))];
@@ -1064,7 +1066,7 @@ async function archiveAndDelete() {
                     <table className="w-full border-collapse text-xs">
                       <thead className="sticky top-0 bg-[#00919f] text-white">
                         <tr>
-                          {['#', 'order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom', 'cek'].map((h) => (
+                        {['#', 'order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom', 'price', 'cek'].map((h) => (
                             <th key={h} className="px-2 py-1 text-center font-bold">{h}</th>
                           ))}
                         </tr>
@@ -1081,6 +1083,8 @@ async function archiveAndDelete() {
                               <td className="px-2 py-0.5">{r.desc_mat}</td>
                               <td className="px-2 py-0.5">{r.qty_req}</td>
                               <td className="px-2 py-0.5">{r.uom}</td>
+<td className="px-2 py-0.5">{r.price}</td>
+
                               <td className={`px-2 py-0.5 ${bad ? 'text-red-600' : 'text-green-700'}`}>
                                 {bad ? 'order tidak ada' : 'OK'}
                               </td>
