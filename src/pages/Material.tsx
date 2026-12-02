@@ -3,10 +3,14 @@ import type { ChangeEvent, ClipboardEvent, KeyboardEvent, MouseEvent } from 'rea
 import Swal from 'sweetalert2';
 import * as XLSX from 'xlsx';
 import {
-  FiPlus, FiUpload, FiTrash2, FiSave, FiX, FiRefreshCw, FiSearch, FiArrowUp, FiArrowDown,
+  FiPlus, FiUpload, FiTrash2, FiSave, FiX, FiRefreshCw, FiArrowUp, FiArrowDown,
   FiDownload, FiCheckSquare, FiFileText, FiChevronDown, FiArchive, FiExternalLink,
 } from 'react-icons/fi';
 import { supabase } from '../supabaseClient'; // sesuaikan path client Anda
+import * as ui from '../ui/theme';
+import ThemeToggle from '../ui/ThemeToggle';
+
+const { inputCls, btn, thCls, gridInput } = ui;
 
 /* ===================== TIPE & KONFIGURASI ===================== */
 
@@ -32,7 +36,8 @@ type Col = {
 };
 
 const STATUS_MAT = [
-  'Not Exist', 'Avail at GADC', 'Avail at G34',  'Avail at WSSR', 'Avail at Hangar','Need Order', 'Progress RFQ', 'Waiting Create PO', 'Waiting Payment',
+  'Not Exist', 'Avail at GADC', 'Avail at G34', 'Avail at WSSR', 'Avail at Hangar', 'Need Order',
+  'Progress RFQ', 'Waiting Create PO', 'Waiting Payment',
   'Waiting Verify', 'Waiting Shipment', 'Need STO', 'STO Requested', 'Onhand G34', 'H/O Production', 'Not Used',
 ];
 
@@ -99,6 +104,7 @@ const EMPTY_FILTERS: Filters = {
   ac_reg: '', pir: '', pn_mat: '', desc_mat: '', req_po: '', shipment: '', status_mat: '',
 };
 type Applied = { order: string; search: string; f: Filters };
+const FILTER_KEYS = new Set<string>(FILTER_FIELDS.map(([k]) => k));
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 function applyFilters(q: any, a: Applied): any {
@@ -118,39 +124,16 @@ const PAGE_SIZE = 100;
 const ARCHIVE_URL = 'https://drive.google.com/drive/folders/1yfrbUVmc-H4OyNnzQwkaueerrxyiLtV5?usp=sharing';
 const usd = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 
-/* ---------- gaya ---------- */
-// tabel (putih / abu)
-const cellCls =
-  'rounded border border-gray-200 bg-white px-1.5 py-0.5 text-xs text-gray-800 hover:border-gray-400 focus:border-[#00919f] focus:outline-none';
-// toolbar (gelap)
-const inputCls =
-  'rounded-md border border-zinc-500 bg-[#2a2a2a] px-2.5 py-1.5 text-xs text-gray-100 placeholder-gray-500 [color-scheme:dark] focus:border-[#00919f] focus:outline-none';
-// popup input (gelap)
-const gridInput =
-  'rounded border border-zinc-600 bg-zinc-800 px-1.5 py-1 text-xs text-gray-100 placeholder-gray-500 [color-scheme:dark] focus:border-[#00919f] focus:outline-none';
-const thCls =
-  'sticky z-10 h-7 whitespace-nowrap border-b border-r border-white/30 bg-[#00919f] px-2 py-1 text-center text-[11px] font-bold text-white';
-const tdCls = 'border-b border-r border-gray-200 px-1 py-0.5';
-const btn = 'flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40';
-
-
-
-const fthCls = 'sticky z-10 h-7 border-b border-r border-gray-300 bg-[#e6f4f6] px-1 py-1';
-const filterInput =
-  'w-full min-w-0 rounded border border-gray-300 bg-white px-1 py-0.5 text-[11px] font-normal text-gray-800 placeholder-gray-400 focus:border-[#00919f] focus:outline-none';
-const FILTER_KEYS = new Set<string>(FILTER_FIELDS.map(([k]) => k));
-
-
 /* ===================== SEL EDIT INLINE ===================== */
 
-function TextCell({ value, type = 'text', w, onSave }: {
-  value: string | number | null; type?: 'text' | 'number'; w: string; onSave: (v: string) => void;
+function TextCell({ value, type = 'text', w, cls, onSave }: {
+  value: string | number | null; type?: 'text' | 'number'; w: string; cls: string; onSave: (v: string) => void;
 }) {
   const [v, setV] = useState(String(value ?? ''));
   useEffect(() => setV(String(value ?? '')), [value]);
   return (
     <input
-      className={`${cellCls} ${w}`} type={type} step="any" value={v}
+      className={`${cls} ${w}`} type={type} step="any" value={v}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => { if (v !== String(value ?? '')) onSave(v); }}
       onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
@@ -295,6 +278,8 @@ function downloadTemplate() {
 /* ===================== HALAMAN ===================== */
 
 export default function Material() {
+  const { T } = ui.useTableDark();
+
   const [showInput, setShowInput] = useState(false);
   const [drafts, setDrafts] = useState<Draft[]>([newDraft()]);
   const [saving, setSaving] = useState(false);
@@ -315,6 +300,7 @@ export default function Material() {
   const [busy, setBusy] = useState(false);
 
   const [showActions, setShowActions] = useState(false);
+
   // import
   const [showImport, setShowImport] = useState(false);
   const [impName, setImpName] = useState('');
@@ -689,277 +675,264 @@ export default function Material() {
     else { setMarked((p) => { const n = new Set(p); n.delete(no); return n; }); load(); }
   }
 
-
-/* ---------- Actions: hapus & arsip ---------- */
-async function fetchMarked(): Promise<Material[]> {
-  const ids = [...marked];
-  const out: Material[] = [];
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await supabase.from('mntp_material').select('*').in('no', ids.slice(i, i + 200));
-    if (error) throw new Error(error.message);
-    out.push(...((data as Material[]) ?? []));
+  /* ---------- Actions: hapus & arsip ---------- */
+  async function fetchMarked(): Promise<Material[]> {
+    const ids = [...marked];
+    const out: Material[] = [];
+    for (let i = 0; i < ids.length; i += 200) {
+      const { data, error } = await supabase.from('mntp_material').select('*').in('no', ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
+      out.push(...((data as Material[]) ?? []));
+    }
+    return out.sort((a, b) => a.order - b.order || a.no - b.no);
   }
-  return out.sort((a, b) => a.order - b.order || a.no - b.no);
-}
 
-async function deleteIds(ids: number[]) {
-  for (let i = 0; i < ids.length; i += 200) {
-    const { error } = await supabase.from('mntp_material').delete().in('no', ids.slice(i, i + 200));
-    if (error) throw new Error(error.message);
-  }
-}
-
-async function deleteMarked() {
-  setShowActions(false);
-  if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
-  const ok = await Swal.fire({
-    title: `Hapus ${marked.size} baris?`, text: 'Data tidak bisa dikembalikan.',
-    icon: 'warning', showCancelButton: true, confirmButtonText: 'Hapus', confirmButtonColor: '#dc2626',
-  });
-  if (!ok.isConfirmed) return;
-  try {
-    await deleteIds([...marked]);
-    setMarked(new Set());
-    await load();
-    Swal.fire({ icon: 'success', title: 'Data dihapus', timer: 1200, showConfirmButton: false });
-  } catch (e) {
-    Swal.fire('Gagal menghapus', (e as Error).message, 'error');
-  }
-}
-
-// Excel arsip: semua kolom, header berkelompok, warna sama dengan tabel
-async function downloadArchive(data: Material[]) {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mod: any = await import('exceljs');
-  const wb = new (mod.default ?? mod).Workbook();
-  const ws = wb.addWorksheet('Arsip');
-
-  const cols: { label: string; key: keyof Material | null }[] = [
-    { label: 'No', key: null },
-    ...COLS_BASE.map((c) => ({ label: c.label, key: c.key })),
-    ...GROUPS.flatMap((g) => g.cols.map((c) => ({ label: c.label, key: c.key }))),
-    { label: 'Vendor', key: 'vendor' },
-  ];
-
-  const r1 = ws.addRow([]);
-  const r2 = ws.addRow([]);
-  const baseCount = 1 + COLS_BASE.length;
-  let ci = 1;
-  for (; ci <= baseCount; ci++) {
-    r1.getCell(ci).value = cols[ci - 1].label;
-    ws.mergeCells(1, ci, 2, ci);
-  }
-  GROUPS.forEach((g) => {
-    r1.getCell(ci).value = g.title;
-    if (g.cols.length > 1) ws.mergeCells(1, ci, 1, ci + g.cols.length - 1);
-    g.cols.forEach((c, k) => { r2.getCell(ci + k).value = c.label; });
-    ci += g.cols.length;
-  });
-  r1.getCell(ci).value = 'Vendor';
-  ws.mergeCells(1, ci, 2, ci);
-
-  data.forEach((r, i) => {
-    ws.addRow(cols.map((c) => (c.key === null ? i + 1 : (r[c.key] as string | number | null) ?? '')));
-  });
-
-  const thin = { style: 'thin', color: { argb: 'FFD0D0D0' } };
-  const border = { top: thin, left: thin, bottom: thin, right: thin };
-  const priceIdx = cols.findIndex((c) => c.key === 'price') + 1;
-  const totalIdx = cols.findIndex((c) => c.key === 'total_price') + 1;
-
-  for (let r = 1; r <= data.length + 2; r++) {
-    for (let c = 1; c <= cols.length; c++) {
-      const cell = ws.getRow(r).getCell(c);
-      cell.border = border;
-      if (r <= 2) {
-        cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00919F' } };
-        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-      } else {
-        cell.font = { size: 10 };
-        cell.alignment = { vertical: 'middle' };
-        if (c === priceIdx || c === totalIdx) cell.numFmt = '"$"#,##0.00';
-        if (c === 2) cell.numFmt = '0';
-      }
+  async function deleteIds(ids: number[]) {
+    for (let i = 0; i < ids.length; i += 200) {
+      const { error } = await supabase.from('mntp_material').delete().in('no', ids.slice(i, i + 200));
+      if (error) throw new Error(error.message);
     }
   }
-  cols.forEach((c, i) => {
-    ws.getColumn(i + 1).width =
-      c.key === 'description' || c.key === 'desc_mat' ? 38 : c.key === null ? 6 : 15;
-  });
-  ws.views = [{ state: 'frozen', ySplit: 2 }];
 
-  const buf = await wb.xlsx.writeBuffer();
-  const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = `Arsip_Material_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  a.click();
-  URL.revokeObjectURL(a.href);
-}
-
-async function archiveAndDelete() {
-  setShowActions(false);
-  if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
-  const first = await Swal.fire({
-    title: `Arsip + hapus ${marked.size} baris?`,
-    text: 'File Excel akan diunduh dulu. Data baru dihapus setelah Anda konfirmasi.',
-    icon: 'question', showCancelButton: true, confirmButtonText: 'Lanjut',
-  });
-  if (!first.isConfirmed) return;
-
-  try {
-    Swal.fire({ title: 'Menyiapkan arsip...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
-    const data = await fetchMarked();
-    await downloadArchive(data);
-
-    const res = await Swal.fire({
-      icon: 'success',
-      title: `Arsip ${data.length} baris terunduh`,
-      html: 'Unggah file ke folder arsip Drive, lalu hapus data dari tabel.',
-      showDenyButton: true, showCancelButton: true,
-      confirmButtonText: 'Hapus data sekarang', confirmButtonColor: '#dc2626',
-      denyButtonText: 'Buka folder arsip', cancelButtonText: 'Jangan hapus',
-      preDeny: () => { window.open(ARCHIVE_URL, '_blank', 'noopener'); return false; }, // dialog tetap terbuka
+  async function deleteMarked() {
+    setShowActions(false);
+    if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
+    const ok = await Swal.fire({
+      title: `Hapus ${marked.size} baris?`, text: 'Data tidak bisa dikembalikan.',
+      icon: 'warning', showCancelButton: true, confirmButtonText: 'Hapus', confirmButtonColor: '#dc2626',
     });
-    if (!res.isConfirmed) return;
-
-    await deleteIds(data.map((d) => d.no));
-    setMarked(new Set());
-    await load();
-    Swal.fire({ icon: 'success', title: `${data.length} baris diarsip & dihapus`, timer: 1500, showConfirmButton: false });
-  } catch (e) {
-    Swal.fire('Gagal', (e as Error).message, 'error');
+    if (!ok.isConfirmed) return;
+    try {
+      await deleteIds([...marked]);
+      setMarked(new Set());
+      await load();
+      Swal.fire({ icon: 'success', title: 'Data dihapus', timer: 1200, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire('Gagal menghapus', (e as Error).message, 'error');
+    }
   }
-}
+
+  // Excel arsip: semua kolom, header berkelompok, warna sama dengan tabel
+  async function downloadArchive(data: Material[]) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const mod: any = await import('exceljs');
+    const wb = new (mod.default ?? mod).Workbook();
+    const ws = wb.addWorksheet('Arsip');
+
+    const cols: { label: string; key: keyof Material | null }[] = [
+      { label: 'No', key: null },
+      ...COLS_BASE.map((c) => ({ label: c.label, key: c.key })),
+      ...GROUPS.flatMap((g) => g.cols.map((c) => ({ label: c.label, key: c.key }))),
+      { label: 'Vendor', key: 'vendor' },
+    ];
+
+    const r1 = ws.addRow([]);
+    const r2 = ws.addRow([]);
+    const baseCount = 1 + COLS_BASE.length;
+    let ci = 1;
+    for (; ci <= baseCount; ci++) {
+      r1.getCell(ci).value = cols[ci - 1].label;
+      ws.mergeCells(1, ci, 2, ci);
+    }
+    GROUPS.forEach((g) => {
+      r1.getCell(ci).value = g.title;
+      if (g.cols.length > 1) ws.mergeCells(1, ci, 1, ci + g.cols.length - 1);
+      g.cols.forEach((c, k) => { r2.getCell(ci + k).value = c.label; });
+      ci += g.cols.length;
+    });
+    r1.getCell(ci).value = 'Vendor';
+    ws.mergeCells(1, ci, 2, ci);
+
+    data.forEach((r, i) => {
+      ws.addRow(cols.map((c) => (c.key === null ? i + 1 : (r[c.key] as string | number | null) ?? '')));
+    });
+
+    const thin = { style: 'thin', color: { argb: 'FFD0D0D0' } };
+    const border = { top: thin, left: thin, bottom: thin, right: thin };
+    const priceIdx = cols.findIndex((c) => c.key === 'price') + 1;
+    const totalIdx = cols.findIndex((c) => c.key === 'total_price') + 1;
+
+    for (let r = 1; r <= data.length + 2; r++) {
+      for (let c = 1; c <= cols.length; c++) {
+        const cell = ws.getRow(r).getCell(c);
+        cell.border = border;
+        if (r <= 2) {
+          cell.font = { bold: true, color: { argb: 'FFFFFFFF' }, size: 10 };
+          cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF00919F' } };
+          cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        } else {
+          cell.font = { size: 10 };
+          cell.alignment = { vertical: 'middle' };
+          if (c === priceIdx || c === totalIdx) cell.numFmt = '"$"#,##0.00';
+          if (c === 2) cell.numFmt = '0';
+        }
+      }
+    }
+    cols.forEach((c, i) => {
+      ws.getColumn(i + 1).width =
+        c.key === 'description' || c.key === 'desc_mat' ? 38 : c.key === null ? 6 : 15;
+    });
+    ws.views = [{ state: 'frozen', ySplit: 2 }];
+
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `Arsip_Material_${new Date().toISOString().slice(0, 10)}.xlsx`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  }
+
+  async function archiveAndDelete() {
+    setShowActions(false);
+    if (!marked.size) { Swal.fire('Belum ada baris ditandai', '', 'info'); return; }
+    const first = await Swal.fire({
+      title: `Arsip + hapus ${marked.size} baris?`,
+      text: 'File Excel akan diunduh dulu. Data baru dihapus setelah Anda konfirmasi.',
+      icon: 'question', showCancelButton: true, confirmButtonText: 'Lanjut',
+    });
+    if (!first.isConfirmed) return;
+
+    try {
+      Swal.fire({ title: 'Menyiapkan arsip...', allowOutsideClick: false, didOpen: () => Swal.showLoading() });
+      const data = await fetchMarked();
+      await downloadArchive(data);
+
+      const res = await Swal.fire({
+        icon: 'success',
+        title: `Arsip ${data.length} baris terunduh`,
+        html: 'Unggah file ke folder arsip Drive, lalu hapus data dari tabel.',
+        showDenyButton: true, showCancelButton: true,
+        confirmButtonText: 'Hapus data sekarang', confirmButtonColor: '#dc2626',
+        denyButtonText: 'Buka folder arsip', cancelButtonText: 'Jangan hapus',
+        preDeny: () => { window.open(ARCHIVE_URL, '_blank', 'noopener'); return false; }, // dialog tetap terbuka
+      });
+      if (!res.isConfirmed) return;
+
+      await deleteIds(data.map((d) => d.no));
+      setMarked(new Set());
+      await load();
+      Swal.fire({ icon: 'success', title: `${data.length} baris diarsip & dihapus`, timer: 1500, showConfirmButton: false });
+    } catch (e) {
+      Swal.fire('Gagal', (e as Error).message, 'error');
+    }
+  }
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const setF = (k: FilterKey, v: string) => setFInput((p) => ({ ...p, [k]: v }));
 
   return (
-    // tinggi = layar penuh dikurangi navbar aplikasi Anda (ubah 4rem bila perlu)
-    <div className="flex h-[calc(100vh-4rem)] flex-col gap-2 bg-[#1e1e1e] p-3 text-xs text-gray-100">
+    <div className={ui.pageCls}>
       {/* ============ TOOLBAR ============ */}
-      <div className="flex flex-wrap items-center gap-2">
-      <button onClick={() => setShowInput(true)} className={`${btn} bg-[#00919f] hover:bg-green-600`}><FiPlus /> Input Data</button>
-     
-      <button onClick={openImport} className={`${btn} bg-green-500 hover:bg-green-400`}><FiUpload /> Import Excel</button>
+      <div className={ui.toolbarRow}>
+       
 
-      <button onClick={refresh} className={`${btn} bg-blue-600 hover:bg-blue-500`}><FiRefreshCw /> Refresh</button>
+        <button onClick={() => setShowInput(true)} className={`${btn} bg-[#00919f] hover:bg-green-600`}>
+          <FiPlus /> Input Data
+        </button>
+        <button onClick={openImport} className={`${btn} bg-green-500 hover:bg-green-400`}>
+          <FiUpload /> Import Excel
+        </button>
+        <button onClick={refresh} className={ui.btnBlue}><FiRefreshCw /> Refresh</button>
 
         <input ref={searchRef} className={`${inputCls} w-64`}
                placeholder="Cari di semua kolom (selain order)..."
                value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
 
-<button onClick={resetFilters} className="rounded-md border border-zinc-500 px-3 py-1.5 hover:bg-zinc-700">
-  Reset filter
-</button>
+        <button onClick={resetFilters} className={ui.btnOutline}>Reset filter</button>
 
         <select className={`${inputCls} w-44`} value={sortKey}
                 onChange={(e) => { setSortKey(e.target.value); setPage(0); }}>
           <option value="">Urut: default (input)</option>
           {ALL_COLS.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
         </select>
-        <button onClick={() => { setAsc((a) => !a); setPage(0); }} disabled={!sortKey}
-                className="flex items-center gap-1 rounded-md border border-zinc-500 px-3 py-1.5 hover:bg-zinc-700 disabled:opacity-40">
+        <button onClick={() => { setAsc((a) => !a); setPage(0); }} disabled={!sortKey} className={ui.btnOutline}>
           {asc ? <FiArrowUp /> : <FiArrowDown />} {asc ? 'A-Z' : 'Z-A'}
         </button>
 
-    
+        <span className="mx-1 h-5 w-px bg-zinc-600" />
 
+        <div className="relative">
+          <button onClick={() => setShowActions((s) => !s)} className={ui.btnOutline}>
+            Actions <FiChevronDown />
+          </button>
+          {showActions && (
+            <>
+              <div className="fixed inset-0 z-20" onClick={() => setShowActions(false)} />
+              <div className={ui.menuWrap}>
+                <button onClick={() => { setShowActions(false); exportCogs(); }} className={ui.menuItem}>
+                  <FiDownload /> Download COGS ({marked.size})
+                </button>
+                <button onClick={deleteMarked} className={ui.menuItemDanger}>
+                  <FiTrash2 /> Delete data ({marked.size} ditandai)
+                </button>
+                <button onClick={archiveAndDelete} className={ui.menuItem}>
+                  <FiArchive /> Archive + Delete ({marked.size})
+                </button>
+              </div>
+            </>
+          )}
+        </div>
 
-<span className="mx-1 h-5 w-px bg-zinc-600" />
-
-<div className="relative">
-  <button onClick={() => setShowActions((s) => !s)}
-          className={`${btn} border border-zinc-500 hover:bg-zinc-700`}>
-    Actions <FiChevronDown />
-  </button>
-  {showActions && (
-    <>
-      <div className="fixed inset-0 z-20" onClick={() => setShowActions(false)} />
-      <div className="absolute left-0 top-full z-30 mt-1 w-60 overflow-hidden rounded-md border border-zinc-600 bg-[#2a2a2a] shadow-xl">
-  <button onClick={() => { setShowActions(false); exportCogs(); }}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-100 hover:bg-zinc-700">
-    <FiDownload /> Download COGS ({marked.size})
-  </button>
-  <div className="border-t border-zinc-600" />
-  <button onClick={deleteMarked}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-red-400 hover:bg-zinc-700">
-    <FiTrash2 /> Delete data ({marked.size} ditandai)
-  </button>
-  <div className="border-t border-zinc-600" />
-  <button onClick={archiveAndDelete}
-          className="flex w-full items-center gap-2 px-3 py-2 text-left text-xs text-gray-100 hover:bg-zinc-700">
-    <FiArchive /> Archive + Delete ({marked.size})
-  </button>
-</div>
-    </>
-  )}
-</div>
-
-<a href={ARCHIVE_URL} target="_blank" rel="noreferrer"
-   className={`${btn} border border-[#00919f] text-[#4dd0dd] hover:bg-zinc-700`}>
-  <FiExternalLink /> Folder Arsip
-</a>
+        <a href={ARCHIVE_URL} target="_blank" rel="noreferrer" className={ui.btnLink}>
+          <FiExternalLink /> Folder Arsip
+        </a>
+        <ThemeToggle />
       </div>
 
-    
-
       {/* ============ TABEL MATERIAL ============ */}
-      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg bg-white text-gray-800">
-        <div className="min-h-0 flex-1 overflow-auto">
-          <table className="border-separate border-spacing-0 text-left text-xs">
+      <div className={ui.tableBox(T)}>
+        <div className={ui.tableScroll}>
+          <table className={ui.tableCls}>
             <thead>
               <tr>
-                <th rowSpan={2} className={thCls} style={{ top: 0 }}>No</th>
-                {COLS_BASE.map((c) => <th key={c.key} rowSpan={2} className={thCls} style={{ top: 0 }}>{c.label}</th>)}
-                {GROUPS.map((g) => (
-                  <th key={g.title} colSpan={g.cols.length} className={thCls} style={{ top: 0 }}>{g.title}</th>
+                <th rowSpan={2} className={thCls} style={{ top: ui.STICKY.row1 }}>No</th>
+                {COLS_BASE.map((c) => (
+                  <th key={c.key} rowSpan={2} className={thCls} style={{ top: ui.STICKY.row1 }}>{c.label}</th>
                 ))}
-                <th rowSpan={2} className={thCls} style={{ top: 0 }}></th>
+                {GROUPS.map((g) => (
+                  <th key={g.title} colSpan={g.cols.length} className={thCls} style={{ top: ui.STICKY.row1 }}>{g.title}</th>
+                ))}
+                <th rowSpan={2} className={thCls} style={{ top: ui.STICKY.row1 }}></th>
               </tr>
               <tr>
                 {GROUPS.flatMap((g) => g.cols).map((c) => (
-                  <th key={c.key} className={thCls} style={{ top: 28 }}>{c.label}</th>
+                  <th key={c.key} className={thCls} style={{ top: ui.STICKY.row2 }}>{c.label}</th>
                 ))}
               </tr>
-
               <tr>
-  <th className={fthCls} style={{ top: 56 }}></th>
-  {ALL_COLS.map((c) => (
-    <th key={c.key} className={fthCls} style={{ top: 56 }}>
-      {c.key === 'order' ? (
-        <input className={filterInput} inputMode="numeric" placeholder="order"
-               value={orderInput}
-               onChange={(e) => setOrderInput(e.target.value.replace(/\D/g, ''))} />
-      ) : c.key === 'status_mat' ? (
-        <select className={filterInput} value={fInput.status_mat}
-                onChange={(e) => setF('status_mat', e.target.value)}>
-          <option value="">Semua</option>
-          {STATUS_MAT.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-      ) : FILTER_KEYS.has(c.key as string) ? (
-        <input className={filterInput} placeholder="filter"
-               value={fInput[c.key as FilterKey]}
-               onChange={(e) => setF(c.key as FilterKey, e.target.value)} />
-      ) : null}
-    </th>
-  ))}
-  <th className={fthCls} style={{ top: 56 }}></th>
-</tr>
+                <th className={T.fth} style={{ top: ui.STICKY.filter }}></th>
+                {ALL_COLS.map((c) => (
+                  <th key={c.key} className={T.fth} style={{ top: ui.STICKY.filter }}>
+                    {c.key === 'order' ? (
+                      <input className={T.filter} inputMode="numeric" placeholder="order"
+                             value={orderInput}
+                             onChange={(e) => setOrderInput(e.target.value.replace(/\D/g, ''))} />
+                    ) : c.key === 'status_mat' ? (
+                      <select className={T.filter} value={fInput.status_mat}
+                              onChange={(e) => setF('status_mat', e.target.value)}>
+                        <option value="">Semua</option>
+                        {STATUS_MAT.map((s) => <option key={s} value={s}>{s}</option>)}
+                      </select>
+                    ) : FILTER_KEYS.has(c.key as string) ? (
+                      <input className={T.filter} placeholder="filter"
+                             value={fInput[c.key as FilterKey]}
+                             onChange={(e) => setF(c.key as FilterKey, e.target.value)} />
+                    ) : null}
+                  </th>
+                ))}
+                <th className={T.fth} style={{ top: ui.STICKY.filter }}></th>
+              </tr>
             </thead>
             <tbody>
               {rows.map((r, idx) => (
                 <tr key={r.no} onClick={(e) => toggleMark(r.no, e)}
-                    className={`cursor-pointer align-middle ${
-                      marked.has(r.no) ? 'bg-[#00919f]/25 hover:bg-[#00919f]/35' : 'hover:bg-gray-50'
-                    }`}>
-                  <td className={`${tdCls} px-2 text-center text-gray-600`}>{page * PAGE_SIZE + idx + 1}</td>
+                    className={ui.rowCls(T, marked.has(r.no))}>
+                  <td className={`${T.td} px-2 text-center ${T.muted}`}>{page * PAGE_SIZE + idx + 1}</td>
                   {ALL_COLS.map((c) => {
                     const v = r[c.key] as string | number | null;
                     return (
-                      <td key={c.key} className={tdCls}>
+                      <td key={c.key} className={T.td}>
                         {c.kind === 'ro' && (
                           <span className={`block truncate px-1.5 ${c.w}`} title={String(v ?? '')}>{v}</span>
                         )}
@@ -967,11 +940,11 @@ async function archiveAndDelete() {
                           <span className={`block px-1.5 font-medium ${c.w}`}>{usd.format(Number(v) || 0)}</span>
                         )}
                         {(c.kind === 'text' || c.kind === 'num') && (
-                          <TextCell value={v} w={c.w} type={c.kind === 'num' ? 'number' : 'text'}
+                          <TextCell value={v} w={c.w} cls={T.cell} type={c.kind === 'num' ? 'number' : 'text'}
                                     onSave={(raw) => saveCell(r, c, raw)} />
                         )}
                         {c.kind === 'select' && (
-                          <select className={`${cellCls} ${c.w}`} value={String(v ?? '')}
+                          <select className={`${T.cell} ${c.w}`} value={String(v ?? '')}
                                   onChange={(e) => patch(r.no, { [c.key]: e.target.value || null })}>
                             <option value="">-</option>
                             {c.options?.map((o) => <option key={o} value={o}>{o}</option>)}
@@ -980,13 +953,13 @@ async function archiveAndDelete() {
                       </td>
                     );
                   })}
-                  <td className={`${tdCls} px-2`}>
-                    <button onClick={() => remove(r.no)} className="text-red-500 hover:text-red-700"><FiTrash2 /></button>
+                  <td className={`${T.td} px-2`}>
+                    <button onClick={() => remove(r.no)} className={T.del}><FiTrash2 /></button>
                   </td>
                 </tr>
               ))}
               {!rows.length && (
-                <tr><td colSpan={ALL_COLS.length + 2} className="px-3 py-8 text-center text-gray-400">
+                <tr><td colSpan={ALL_COLS.length + 2} className={`px-3 py-8 text-center ${T.empty}`}>
                   Tidak ada data
                 </td></tr>
               )}
@@ -994,36 +967,33 @@ async function archiveAndDelete() {
           </table>
         </div>
 
-        <div className="flex items-center justify-between border-t border-gray-200 bg-gray-50 px-3 py-1.5 text-xs text-gray-600">
-        <div className="flex items-center gap-2">
-  <button onClick={markAllFiltered} disabled={busy || !total}
-          title="Tandai semua baris yang lolos filter (semua halaman)"
-          className="flex items-center gap-1.5 rounded bg-[#00919f] px-3 py-1 font-medium text-white hover:opacity-90 disabled:opacity-40">
-    <FiCheckSquare /> Tandai semua ({total})
-  </button>
-  <button onClick={() => setMarked(new Set())} disabled={!marked.size}
-          className="rounded border border-gray-300 bg-white px-3 py-1 hover:bg-gray-100 disabled:opacity-40">
-    Hapus tanda ({marked.size})
-  </button>
-  <span className="ml-2">
-    {total} material · menampilkan {total ? page * PAGE_SIZE + 1 : 0}–{Math.min(total, (page + 1) * PAGE_SIZE)}
-  </span>
-</div>
+        <div className={ui.footerCls(T)}>
           <div className="flex items-center gap-2">
-            <button disabled={page === 0} onClick={() => setPage(page - 1)}
-                    className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-40">Prev</button>
+            <button onClick={markAllFiltered} disabled={busy || !total}
+                    title="Tandai semua baris yang lolos filter (semua halaman)"
+                    className="flex items-center gap-1.5 rounded bg-[#00919f] px-3 py-1 font-medium text-white hover:opacity-90 disabled:opacity-40">
+              <FiCheckSquare /> Tandai semua ({total})
+            </button>
+            <button onClick={() => setMarked(new Set())} disabled={!marked.size} className={T.pageBtn}>
+              Hapus tanda ({marked.size})
+            </button>
+            <span className="ml-2">
+              {total} material · menampilkan {total ? page * PAGE_SIZE + 1 : 0}–{Math.min(total, (page + 1) * PAGE_SIZE)}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button disabled={page === 0} onClick={() => setPage(page - 1)} className={T.pageBtn}>Prev</button>
             <span>{page + 1} / {pages}</span>
-            <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)}
-                    className="rounded border border-gray-300 bg-white px-3 py-1 disabled:opacity-40">Next</button>
+            <button disabled={page + 1 >= pages} onClick={() => setPage(page + 1)} className={T.pageBtn}>Next</button>
           </div>
         </div>
       </div>
 
       {/* ============ POPUP IMPORT EXCEL ============ */}
       {showImport && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/60 p-6">
-          <div className="w-full max-w-3xl rounded-xl bg-white text-gray-800 shadow-2xl">
-            <div className="flex items-center justify-between rounded-t-xl bg-[#00919f] px-4 py-2.5">
+        <div className={ui.overlay}>
+          <div className={ui.modalLight}>
+            <div className={ui.modalHead}>
               <h2 className="text-sm font-bold text-white">Import Excel</h2>
               <button onClick={() => setShowImport(false)} className="text-white"><FiX size={18} /></button>
             </div>
@@ -1066,7 +1036,7 @@ async function archiveAndDelete() {
                     <table className="w-full border-collapse text-xs">
                       <thead className="sticky top-0 bg-[#00919f] text-white">
                         <tr>
-                        {['#', 'order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom', 'price', 'cek'].map((h) => (
+                          {['#', 'order', 'pir', 'pn_mat', 'desc_mat', 'qty_req', 'uom', 'price', 'cek'].map((h) => (
                             <th key={h} className="px-2 py-1 text-center font-bold">{h}</th>
                           ))}
                         </tr>
@@ -1083,8 +1053,7 @@ async function archiveAndDelete() {
                               <td className="px-2 py-0.5">{r.desc_mat}</td>
                               <td className="px-2 py-0.5">{r.qty_req}</td>
                               <td className="px-2 py-0.5">{r.uom}</td>
-<td className="px-2 py-0.5">{r.price}</td>
-
+                              <td className="px-2 py-0.5">{r.price}</td>
                               <td className={`px-2 py-0.5 ${bad ? 'text-red-600' : 'text-green-700'}`}>
                                 {bad ? 'order tidak ada' : 'OK'}
                               </td>
@@ -1115,9 +1084,9 @@ async function archiveAndDelete() {
 
       {/* ============ POPUP INPUT DATA ============ */}
       {showInput && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/70 p-6">
-          <div className="w-full max-w-6xl rounded-xl border border-zinc-600 bg-zinc-900 shadow-2xl">
-            <div className="flex items-center justify-between rounded-t-xl bg-[#00919f] px-4 py-2.5">
+        <div className={ui.overlay}>
+          <div className={ui.modalDark}>
+            <div className={ui.modalHead}>
               <h2 className="text-sm font-bold text-white">Input Material</h2>
               <button onClick={() => setShowInput(false)} className="text-white hover:text-gray-200">
                 <FiX size={18} />
