@@ -4,6 +4,8 @@ import * as XLSX from 'xlsx';
 import CustomSelect from '../components/CustomSelect';
 import InputData from './InputData';
 import Swal from 'sweetalert2';
+import * as ui from '../ui/theme';
+import ThemeToggle from '../ui/ThemeToggle';
 
 const LOCATIONS = ['AWAITING', 'INCOMING', 'WIP', 'FSB', 'RELEASE'];
 const DOC_TYPES = ['DN', 'JC', 'MDR', 'PDS'];
@@ -341,6 +343,7 @@ export default function BUSH4() {
   );
   const [openGenerate, setOpenGenerate] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState('');
+  const { T } = ui.useTableDark();
 
   /////////untuk shop
 
@@ -1090,9 +1093,58 @@ export default function BUSH4() {
     fetchData();
   };
 
+
+  /////////////////////
+
+  const FSEL = (
+    value: string,
+    onChange: (v: string) => void,
+    opts: { label: string; value: string }[]
+  ) => (
+    <select className={T.filter} value={value} onChange={(e) => onChange(e.target.value)}>
+      {opts.map((o) => <option key={o.value + o.label} value={o.value}>{o.label}</option>)}
+    </select>
+  );
+  
+  // kolom yang tidak ada di sini otomatis kosong (tanpa filter)
+  const renderFilter = (key: string) => {
+    switch (key) {
+      
+      case 'doc_type':
+        return FSEL(filterDocType, setFilterDocType,
+          [{ label: 'All', value: '' }, ...DOC_TYPES.map((t) => ({ label: t, value: t }))]);
+      case 'doc_status':
+        return FSEL(filterDocStatus, setFilterDocStatus,
+          [{ label: 'All', value: '' }, ...DOC_STATUS_OPTIONS.map((s) => ({ label: s, value: s }))]);
+      case 'remark_mat':
+        return FSEL(filterMaterial, setFilterMaterial,
+          [{ label: 'All', value: '' }, ...MATERIAL_OPTIONS.map((m) => ({ label: m, value: m }))]);
+      case 'location':
+        return FSEL(filterLocation, setFilterLocation, [
+          { label: 'All', value: '' }, { label: 'Awaiting', value: 'awaiting' },
+          { label: 'Incoming', value: 'incoming' }, { label: 'WIP', value: 'wip' },
+          { label: 'FSB', value: 'fsb' }, { label: 'Release', value: 'release' },
+        ]);
+      case 'status_job':
+        return FSEL(filterStatusJob, setFilterStatusJob, [
+          { label: 'All', value: '' }, { label: 'OPEN', value: 'OPEN' },
+          { label: 'PROGRESS', value: 'PROGRESS' }, { label: 'CLOSED', value: 'CLOSED' },
+        ]);
+      case 'priority':
+        return FSEL(filterPriority, setFilterPriority, [
+          { label: 'All', value: 'All' }, { label: 'Med', value: 'Med' }, { label: 'High', value: 'High' },
+        ]);
+      default:
+        return null;
+    }
+  };
+
+  ///////////////
+
+
   return (
     <div className="bg-[#141414] w-full h-full">
-      <div className="bg-[#292929] px-3 pt-3 pb-6 max-h-[100vh] overflow-hidden w-full rounded-lg">
+      <div className="bg-[#292929] px-3 pt-3 pb-3 flex h-[calc(100vh-4rem)] flex-col w-full rounded-lg">
         <div className="mb-2 flex items-start gap-2">
           {/* Kotak input + chips */}
           <div className="flex flex-wrap gap-1 border border-gray-500 rounded-md px-1 py-1 relative flex-1">
@@ -1322,81 +1374,10 @@ export default function BUSH4() {
             </div>
           </div>
 
-          <CustomSelect
-            value={filterDocType}
-            onChange={(e) => setFilterDocType(e.target.value)}
-            options={[
-              { label: 'All Doc Type', value: '' },
-              ...DOC_TYPES.map((type) => ({
-                label: type,
-                value: type,
-              })),
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px] hover:bg-gray-500 shadow w-[100px]"
-          />
+         
 
-          <CustomSelect
-            value={filterPriority}
-            onChange={(e) => setFilterPriority(e.target.value)}
-            options={[
-              { label: 'All Priority', value: 'All' },
-              { label: 'Med', value: 'Med' },
-              { label: 'High', value: 'High' },
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px]  text-white font-normal hover:bg-gray-500 shadow w-[120px] "
-          />
 
-          <CustomSelect
-            value={filterDocStatus}
-            onChange={(e) => setFilterDocStatus(e.target.value)}
-            options={[
-              { label: 'All Doc Status', value: '' },
-              ...DOC_STATUS_OPTIONS.map((status) => ({
-                label: status,
-                value: status,
-              })),
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px]  text-white font-normal hover:bg-gray-500 shadow w-[120px]"
-          />
 
-          <CustomSelect
-            value={filterMaterial}
-            onChange={(e) => setFilterMaterial(e.target.value)}
-            options={[
-              { label: 'All Material', value: '' },
-              ...MATERIAL_OPTIONS.map((material) => ({
-                label: material,
-                value: material,
-              })),
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px] text-white font-normal hover:bg-gray-500 shadow w-[120px]"
-          />
-
-          <CustomSelect
-            value={filterLocation}
-            onChange={(e) => setFilterLocation(e.target.value)}
-            options={[
-              { label: 'All Item', value: '' },
-              { label: 'Awaiting', value: 'awaiting' },
-              { label: 'Incoming', value: 'incoming' },
-              { label: 'WIP', value: 'wip' },
-              { label: 'FSB', value: 'fsb' },
-              { label: 'Release', value: 'release' },
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px] hover:bg-gray-500 shadow w-[120px]"
-          />
-
-          <CustomSelect
-            value={filterStatusJob}
-            onChange={(e) => setFilterStatusJob(e.target.value)}
-            options={[
-              { label: 'All Status Job', value: '' },
-              { label: 'OPEN', value: 'OPEN' },
-              { label: 'PROGRESS', value: 'PROGRESS' },
-              { label: 'CLOSED', value: 'CLOSED' },
-            ]}
-            className="border border-gray-500 rounded-md px-1 py-1 text-[11px]  text-white font-normal hover:bg-gray-500 shadow w-[120px]"
-          />
 
           {/* Sort By */}
           <CustomSelect
@@ -1422,52 +1403,42 @@ export default function BUSH4() {
             ]}
             className="border border-gray-500 rounded-md px-1 py-1 text-[11px]  text-white font-normal hover:bg-gray-500 shadow w-[120px]"
           />
+
+<ThemeToggle />
         </div>
 
-        {/* 🧊 Ini pembungkus baru untuk freeze header */}
-        <div className="w-full overflow-auto max-h-[70vh]  rounded-md shadow-inner dark-scroll">
-          <table
-            className="
-    w-full
-    table-auto
-    text-[11px]
-    leading-tight
-    border-collapse
-    
-  "
-          >
-            <thead className="sticky top-0 z-10 bg-teal-700 shadow">
-              <tr className="bg-[#00919f] text-white text-xs font-semibold text-center border-b border-white/30">
-                {/* ✅ Tampilkan checkbox hanya jika showCheckboxColumn true */}
-                {showCheckboxColumn && (
-                  <th className=" px-1 py-1 text-center ">
-                    <input
-                      type="checkbox"
-                      checked={
-                        selectedRows.length === filteredRows.length &&
-                        filteredRows.length > 0
-                      }
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedRows(filteredRows.map((r) => r.id));
-                        } else {
-                          setSelectedRows([]);
-                        }
-                      }}
-                    />
-                  </th>
-                )}
+       
 
-                {COLUMN_ORDER.map((col) => (
-                  <th
-                    key={col.key}
-                    className=" px-1 py-1 text-center border-l border-[#141414]"
-                  >
-                    {col.label}
-                  </th>
-                ))}
-              </tr>
-            </thead>
+        {/* 🧊 Ini pembungkus baru untuk freeze header */}
+        <div className={`min-h-0 flex-1 overflow-auto rounded-md ${T.box} dark-scroll`}>
+        <table className={`${ui.tableCls} w-full table-auto leading-tight`}>
+        <thead>
+  <tr>
+    {showCheckboxColumn && (
+      <th className={ui.thCls} style={{ top: ui.STICKY.row1 }}>
+        <input
+          type="checkbox"
+          checked={selectedRows.length === filteredRows.length && filteredRows.length > 0}
+          onChange={(e) => {
+            if (e.target.checked) setSelectedRows(filteredRows.map((r) => r.id));
+            else setSelectedRows([]);
+          }}
+        />
+      </th>
+    )}
+    {COLUMN_ORDER.map((col) => (
+      <th key={col.key} className={ui.thCls} style={{ top: ui.STICKY.row1 }}>{col.label}</th>
+    ))}
+  </tr>
+  <tr>
+    {showCheckboxColumn && <th className={T.fth} style={{ top: ui.STICKY.filterSingleHeader }}></th>}
+    {COLUMN_ORDER.map((col) => (
+      <th key={col.key} className={T.fth} style={{ top: ui.STICKY.filterSingleHeader }}>
+        {renderFilter(col.key)}
+      </th>
+    ))}
+  </tr>
+</thead>
             <tbody>
               {paginatedRows.map((row, rowIndex) => {
                 const isSelected = selectedRowId === row.id;
@@ -1476,22 +1447,7 @@ export default function BUSH4() {
                   <tr
                     key={row.id || rowIndex}
                     onClick={() => setSelectedRowId(isSelected ? null : row.id)}
-                    className={`
-          text-white
-          cursor-pointer
-          transition-colors duration-150
-          border-b border-white/30
-
-          ${
-            isSelected
-              ? 'bg-[#004d40]'
-              : rowIndex % 2 === 0
-              ? 'bg-[#1e1e1e]'
-              : 'bg-[#292929]'
-          }
-
-          ${!isSelected ? 'hover:bg-[#2e3f42]' : ''}
-        `}
+                    className={ui.rowCls(T, isSelected)}
                   >
                     {showCheckboxColumn && (
                       <td className=" px-2 py-1 text-center">
@@ -1506,12 +1462,8 @@ export default function BUSH4() {
                     {COLUMN_ORDER.map(({ key }) => (
                       <td
                         key={key}
-                        className={` px-1 py-1 border-l border-[#141414] ${
-                          columnWidths[key] || ''
-                        } ${
-                          key === 'description' ||
-                          key === 'tracking_sp' ||
-                          key === 'link_scan'
+                        className={`${T.td} ${columnWidths[key] || ''} ${
+                          key === 'description' || key === 'tracking_sp' || key === 'link_scan'
                             ? 'text-left break-words whitespace-normal'
                             : 'text-center'
                         }`}
@@ -1655,7 +1607,7 @@ export default function BUSH4() {
                               border border-transparent rounded-md px-0.5 py-0.5 text-[11px]
                               bg-transparent hover:border-teal-500
                               ${
-                                row.est_date ? 'text-white' : 'text-transparent'
+                                row.est_date ? 'text-inherit' : 'text-transparent'
                               }
                               [&::-webkit-calendar-picker-indicator]:invert
                             `}
@@ -1873,7 +1825,7 @@ export default function BUSH4() {
                               bg-transparent
                               px-1 py-0.5
                               text-[11px]
-                              text-white
+                              text-inherit
                               rounded-md
                               border
                               text-left break-words whitespace-normal
@@ -1916,7 +1868,7 @@ export default function BUSH4() {
                                   {row.link_scan}
                                 </a>
                               ) : (
-                                <span className="block  text-white">
+                                <span className="block  text-inherit">
                                   {row[key] || ''}
                                 </span>
                               )}
@@ -1985,7 +1937,7 @@ export default function BUSH4() {
                                 value: status,
                               })),
                             ]}
-                            className="border border-transparent rounded px-0.5 py-0.5 text-[11px] bg-transparent font-normal"
+                            className="border border-transparent rounded px-0.5 py-0.5 text-[11px] bg-transparent text-inherit font-normal"
                           />
                         ) : (
                           String(row[key] ?? '')
@@ -1995,31 +1947,28 @@ export default function BUSH4() {
                   </tr>
                 );
               })}
-              {loading && filteredRows.length === 0
-                ? [...Array(8)].map((_, rowIndex) => (
-                    <tr
-                      key={`skeleton-${rowIndex}`}
-                      className={`animate-pulse ${
-                        rowIndex % 2 === 0 ? 'bg-[#161B1E]' : 'bg-[#1F262A]'
-                      }`}
-                    >
-                      {[...Array(15)].map((_, colIndex) => (
-                        <td key={colIndex} className="px-1 py-1">
-                          <div className="h-3 w-full rounded bg-zinc-700" />
-                        </td>
-                      ))}
-                    </tr>
-                  ))
-                : filteredRows.map((row, rowIndex) => (
-                    <tr
-                      key={row.id || rowIndex}
-                      className={`text-white ${
-                        rowIndex % 2 === 0 ? 'bg-[#161B1E]' : 'bg-[#1F262A]'
-                      }`}
-                    >
-                      {/* 👉 TEMPEL ISI <td> ASLI KAMU DI SINI */}
-                    </tr>
-                  ))}
+              {loading && paginatedRows.length === 0 && (
+  <tr>
+    <td colSpan={COLUMN_ORDER.length + (showCheckboxColumn ? 1 : 0)}
+        className={`px-3 py-10 text-center ${T.empty}`}>
+      <div className="flex items-center justify-center gap-2">
+        <svg className="h-4 w-4 animate-spin text-[#00919f]" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" opacity="0.25" />
+          <path d="M12 2a10 10 0 0 1 10 10" stroke="currentColor" strokeWidth="4" fill="none" />
+        </svg>
+        Memuat data...
+      </div>
+    </td>
+  </tr>
+)}
+{!loading && paginatedRows.length === 0 && (
+  <tr>
+    <td colSpan={COLUMN_ORDER.length + (showCheckboxColumn ? 1 : 0)}
+        className={`px-3 py-8 text-center ${T.empty}`}>
+      Tidak ada data
+    </td>
+  </tr>
+)}
             </tbody>
           </table>
 
