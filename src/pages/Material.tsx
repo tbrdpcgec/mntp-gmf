@@ -9,6 +9,7 @@ import {
 import { supabase } from '../supabaseClient'; // sesuaikan path client Anda
 import * as ui from '../ui/theme';
 import ThemeToggle from '../ui/ThemeToggle';
+import { useSearchParams } from 'react-router-dom';
 
 const { inputCls, btn, thCls, gridInput } = ui;
 
@@ -289,7 +290,8 @@ export default function Material() {
   const [page, setPage] = useState(0);
 
   // filter & sort
-  const [orderInput, setOrderInput] = useState('');
+  const [sp, setSp] = useSearchParams();
+  const [orderInput, setOrderInput] = useState(() => (sp.get('order') ?? '').replace(/\D/g, ''));
   const [searchInput, setSearchInput] = useState('');
   const [fInput, setFInput] = useState<Filters>(EMPTY_FILTERS);
   const [applied, setApplied] = useState<Applied>({ order: '', search: '', f: EMPTY_FILTERS });
@@ -311,7 +313,15 @@ export default function Material() {
 
   const gridRef = useRef<HTMLTableElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-
+////filter order dari menuws1
+useEffect(() => {
+  const o = sp.get('order');
+  if (o !== null) {
+    setOrderInput(o.replace(/\D/g, ''));
+    setSearchInput('');
+    setFInput(EMPTY_FILTERS);   // filter lama dibersihkan agar hasil tidak tersaring ganda
+  }
+}, [sp]);
   // terapkan filter setelah jeda mengetik
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -347,6 +357,7 @@ export default function Material() {
 
   function resetFilters() {
     setOrderInput(''); setSearchInput(''); setFInput(EMPTY_FILTERS);
+    setSp({}, { replace: true });
   }
 
   /* ---------- tandai baris ---------- */

@@ -6,6 +6,9 @@ import InputData from './InputData';
 import Swal from 'sweetalert2';
 import * as ui from '../ui/theme';
 import ThemeToggle from '../ui/ThemeToggle';
+import { useNavigate } from 'react-router-dom';
+import { FiExternalLink } from 'react-icons/fi';
+import { FiSettings } from 'react-icons/fi';
 
 const LOCATIONS = ['AWAITING', 'INCOMING', 'WIP', 'FSB', 'RELEASE'];
 const DOC_TYPES = ['DN', 'JC', 'MDR', 'PDS'];
@@ -344,7 +347,7 @@ export default function BUSH4() {
   const [openGenerate, setOpenGenerate] = useState(false);
   const [selectedOrder, setSelectedOrder] = useState('');
   const { T } = ui.useTableDark();
-
+  const navigate = useNavigate();
   /////////untuk shop
 
   const updateShopAuto = (row: any) => {
@@ -1116,10 +1119,7 @@ export default function BUSH4() {
       case 'doc_status':
         return FSEL(filterDocStatus, setFilterDocStatus,
           [{ label: 'All', value: '' }, ...DOC_STATUS_OPTIONS.map((s) => ({ label: s, value: s }))]);
-      case 'remark_mat':
-        return FSEL(filterMaterial, setFilterMaterial,
-          [{ label: 'All', value: '' }, ...MATERIAL_OPTIONS.map((m) => ({ label: m, value: m }))]);
-      case 'location':
+         case 'location':
         return FSEL(filterLocation, setFilterLocation, [
           { label: 'All', value: '' }, { label: 'Awaiting', value: 'awaiting' },
           { label: 'Incoming', value: 'incoming' }, { label: 'WIP', value: 'wip' },
@@ -1670,22 +1670,21 @@ export default function BUSH4() {
                                 : 'bg-transparent'
                             }`}
                           />
-                        ) : key === 'remark_mat' ? (
-                          <CustomSelect
-                            value={row[key] || ''}
-                            onChange={(e) =>
-                              handleUpdate(row.id, key, e.target.value)
-                            }
-                            options={[
-                              { label: '', value: '' },
-                              ...MATERIAL_OPTIONS.map((mat) => ({
-                                label: mat,
-                                value: mat,
-                              })),
-                            ]}
-                            className="border border-transparent rounded-md px-0.5 py-0.5 text-[11px] font-normal bg-transparent text-white"
-                          />
-                        ) : key === 'loc_doc' ? (
+                          ) : key === 'remark_mat' ? (
+                            <div className="flex items-center justify-center">
+                              <button
+                                type="button"
+                                title={`Buka material order ${row.order} (tab baru)`}
+                                onClick={(e) => {
+                                  e.stopPropagation(); // baris tidak ikut terpilih
+                                  window.open(`/material?order=${row.order}`, '_blank', 'noopener');
+                                }}
+                                className="rounded p-1 text-[#00919f] transition hover:bg-[#00919f]/15 hover:text-[#00b8c8]"
+                              >
+                                <FiSettings size={15} />
+                              </button>
+                            </div>
+                          ) : key === 'loc_doc' ? (
                           <CustomSelect
                             value={row[key] || ''}
                             onChange={(e) =>
