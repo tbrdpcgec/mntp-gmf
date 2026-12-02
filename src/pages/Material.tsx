@@ -42,7 +42,7 @@ const COLS_BASE: Col[] = [
   { key: 'order', label: 'Order', kind: 'ro', w: 'w-24' },
   { key: 'ac_reg', label: 'A/C Reg', kind: 'ro', w: 'w-20' },
   { key: 'description', label: 'Description', kind: 'ro', w: 'w-56' },
-  t('pir', 'PIR', 'w-24'),
+  t('pir', 'PIR', 'w-14'),
   t('pn_mat', 'P/N', 'w-32'),
   t('desc_mat', 'Desc. Material', 'w-44'),
   { key: 'qty_req', label: 'Qty Req', kind: 'num', w: 'w-16' },
